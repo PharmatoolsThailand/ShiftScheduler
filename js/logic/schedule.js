@@ -57,7 +57,7 @@ const Schedule = {
         return App.data.staff.filter(s => s.pos === posId);
     },
 
-    // staff who actually take shifts (exclude study-leave/no-shift) — for daily counts
+    // คนที่ตัวสุ่มจัดเวรให้ (ตัด "ไม่ลงเวร") — การนับเวรรายวันใช้ staffForPos เพราะคนไม่ลงเวรรับเวรจากการแลกได้
     activeStaffForPos(posId) {
         return this.staffForPos(posId).filter(s => !s.inactive);
     },
@@ -104,7 +104,7 @@ const Schedule = {
         const has = m => {
             const sp = App.splitForMarker(m.id);
             const pids = sp ? [sp.posFirst, sp.posSecond] : [posId];
-            return pids.some(pid => this.activeStaffForPos(pid).some(s => App.getCell(s.id, day).includes(m.id)));
+            return pids.some(pid => this.staffForPos(pid).some(s => App.getCell(s.id, day).includes(m.id)));   // รวมคน "ไม่ลงเวร" ที่รับเวรมาจากการแลก
         };
         return required.filter(m => !has(m));
     },
@@ -112,7 +112,7 @@ const Schedule = {
     // marker ids used by 2+ staff (same position) on one day → duplicate shift
     dupMarkersOnDay(posId, day) {
         const count = {};
-        this.activeStaffForPos(posId).forEach(s =>
+        this.staffForPos(posId).forEach(s =>
             App.getCell(s.id, day).forEach(id => { count[id] = (count[id] || 0) + 1; }));
         const dup = new Set();
         Object.keys(count).forEach(id => { if (count[id] >= 2) dup.add(id); });
@@ -122,7 +122,7 @@ const Schedule = {
     // total work-shifts (of one position) on a given day — counts each shift (เช้า+บ่าย = 2), x ไม่นับ
     dayShiftsPos(posId, day) {
         let n = 0;
-        this.activeStaffForPos(posId).forEach(s => {
+        this.staffForPos(posId).forEach(s => {
             App.getCell(s.id, day).forEach(id => {
                 const m = App.getMarker(id);
                 if (m && m.work) n++;

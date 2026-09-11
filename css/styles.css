@@ -35,11 +35,16 @@ body {
     line-height: 1.5;
 }
 
-.main-header { text-align: center; padding: 28px 20px 12px; }
-.main-header h1 { color: var(--primary); margin: 0; font-size: 26px; font-weight: 700; }
-.main-header p { color: var(--text-muted); margin: 6px 0 0; font-size: 14px; font-weight: 500; }
+/* ---- App bar: ชื่อเว็บ + เดือน + ปุ่มหลัก + แท็บ รวมเป็นแถบเดียว ติดบนจอ ---- */
+.app-bar { position: sticky; top: 0; z-index: 40; background: var(--card-bg); border-bottom: 1px solid var(--border); box-shadow: 0 1px 3px rgba(15, 23, 42, .06); }
+.app-bar-row { max-width: 1700px; margin: 0 auto; padding: 10px 24px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.app-brand { display: flex; align-items: baseline; gap: 6px; font-size: 17px; color: var(--primary); white-space: nowrap; }
+.app-brand b { font-weight: 700; }
+.app-brand span { font-size: 13px; color: var(--text-muted); font-weight: 500; }
+.app-bar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.app-bar-actions button { white-space: nowrap; }
 
-.main-container { max-width: 1700px; margin: 0 auto; padding: 8px 24px 48px; }
+.main-container { max-width: 1700px; margin: 0 auto; padding: 18px 24px 48px; }
 
 .content-box {
     background: var(--card-bg);
@@ -49,15 +54,7 @@ body {
     margin-bottom: 18px;
 }
 
-/* ---- Control bar ---- */
-.control-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    align-items: flex-end;
-}
-.ctrl-group { display: flex; flex-direction: column; gap: 4px; }
-.ctrl-group label { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+/* ---- Month picker (ใน app bar) ---- */
 .month-nav { display: flex; align-items: stretch; gap: 6px; }
 .month-nav #monthSelect { min-width: 130px; }
 .month-nav #yearInput { width: 90px; }
@@ -113,7 +110,7 @@ button { font-family: inherit; cursor: pointer; border: none; border-radius: var
 .brush-btn.sh-erase { background: #fff; color: var(--text-muted); border: 2px dashed var(--border); }
 
 /* ---- Tabs ---- */
-.tab-nav { display: flex; gap: 4px; margin-bottom: 14px; }
+.tab-nav { display: flex; gap: 4px; max-width: 1700px; margin: 0 auto; padding: 0 24px; }
 .tab-btn {
     background: transparent; color: var(--text-muted);
     padding: 10px 22px; font-size: 15px; border-radius: var(--radius-sm) var(--radius-sm) 0 0;
@@ -140,19 +137,19 @@ button { font-family: inherit; cursor: pointer; border: none; border-radius: var
 /* ---- Positions manager ---- */
 .positions-list { display: flex; flex-direction: column; gap: 8px; }
 .pos-row { display: flex; align-items: center; gap: 10px; }
-.pos-pairmode { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
-.pos-pairmode select { width: auto; font-size: 12px; padding: 2px 4px; }
-.pos-inp { font-family: inherit; font-size: 15px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 240px; }
+.pos-pairmode { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-muted); white-space: nowrap; margin-left: auto; }
+.pos-pairmode select { width: auto; font-size: 12.5px; padding: 5px 7px; }
+.pos-inp { font-family: inherit; font-size: 15px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 200px; background: #fff; }
 .pos-inp:focus { outline: 2px solid var(--secondary); outline-offset: -1px; }
-.pos-meta { font-size: 13px; color: var(--text-muted); }
-.del-pos { background: transparent; color: var(--danger); font-size: 18px; line-height: 1; width: 26px; height: 26px; border-radius: 50%; margin-left: auto; }
+.pos-meta { font-size: 12.5px; color: var(--text-muted); white-space: nowrap; }
+.del-pos { background: transparent; color: var(--danger); font-size: 18px; line-height: 1; width: 26px; height: 26px; border-radius: 50%; }
 .del-pos:hover:not([disabled]) { background: #fef2f2; }
 .del-pos[disabled] { color: var(--border); cursor: not-allowed; }
 
 /* ---- Table ---- */
-.table-title { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
-.table-title h2 { margin: 0; font-size: 19px; color: var(--primary); font-weight: 700; }
-.table-hint { font-size: 13px; color: var(--text-muted); }
+.table-title { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; margin-bottom: 14px; }
+.table-title h2 { margin: 0; font-size: 18px; color: var(--primary); font-weight: 700; }
+.table-hint { font-size: 13px; color: var(--text-muted); line-height: 1.55; }
 .hint-wk { background: var(--weekend-bg); padding: 1px 6px; border-radius: 4px; color: var(--text); }
 .hint-hol { background: var(--holiday-bg); padding: 1px 6px; border-radius: 4px; color: var(--holiday-head); font-weight: 600; }
 
@@ -183,12 +180,15 @@ button { font-family: inherit; cursor: pointer; border: none; border-radius: var
 
 /* ---- Marker settings table ---- */
 .marker-editor-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.marker-table { border-collapse: collapse; width: 100%; min-width: 1080px; }
-.marker-table th, .marker-table td { border: 1px solid var(--border); padding: 4px 8px; }
+.marker-table { border-collapse: collapse; width: 100%; min-width: 980px; }
+.marker-table tbody tr:hover { background: #f8fafc; }
+.marker-table th, .marker-table td { border: 1px solid var(--border); padding: 3px 7px; }
 .marker-table thead th { background: var(--primary); color: #fff; font-weight: 600; font-size: 13px; text-align: left; padding: 8px; }
-.marker-table .mk-prev { text-align: center; font-weight: 700; font-size: 14px; color: #1f2937; width: 64px; }
+.marker-table .mk-prev { text-align: center; color: #1f2937; width: 108px; padding: 6px 8px; }
+.mk-prev-chip { display: block; font-weight: 700; font-size: 15px; line-height: 1.5; }
+.mk-prev-label { display: block; font-size: 11.5px; color: #475569; margin-top: 2px; line-height: 1.3; }
 .marker-table .mk-center { text-align: center; }
-.mk-inp { font-family: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); width: 100%; background: #fff; color: var(--text); }
+.mk-inp { font-family: inherit; font-size: 13.5px; padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--radius-sm); width: 100%; background: #fff; color: var(--text); }
 .mk-inp:focus { outline: 2px solid var(--secondary); outline-offset: -1px; }
 select.mk-color { font-weight: 600; cursor: pointer; min-width: 120px; }
 /* ---- Google Sheet card ---- */
@@ -214,22 +214,22 @@ select.mk-color { font-weight: 600; cursor: pointer; min-width: 120px; }
     overflow-x: auto; white-space: pre; margin: 0;
 }
 
-.mk-pos { white-space: nowrap; }
-.mk-pos-opt { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--text); padding: 1px 0; cursor: pointer; }
-.mk-pos-opt input { width: auto; transform: scale(1.1); cursor: pointer; }
+.mk-pos { min-width: 210px; }
+.mk-pos-opt { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--text); cursor: pointer; margin: 1px 8px 1px 0; white-space: nowrap; }
+.mk-pos-opt input { width: auto; cursor: pointer; }
 
 /* grouped shift-type + required flags */
 .mk-type { white-space: nowrap; min-width: 172px; }
 .mk-req-presets label {
-    display: inline-flex; align-items: center; gap: 4px; font-size: 13px;
-    color: var(--text); cursor: pointer; margin-right: 10px;
+    display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px;
+    color: var(--text); cursor: pointer; margin-right: 10px; white-space: nowrap;
 }
 .mk-req-presets input { width: auto; transform: scale(1.1); cursor: pointer; }
-.mk-slot-row { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 4px; }
-.mk-slot-row span { color: var(--text-muted); min-width: 72px; }
+.mk-slot-row { display: flex; align-items: center; gap: 6px; font-size: 12.5px; margin-bottom: 2px; }
+.mk-slot-row span { color: var(--text-muted); min-width: 66px; }
 .mk-slot-row select { flex: 1; padding: 3px 4px; font-size: 13px; }
-.mk-req { min-width: 230px; }
-.mk-req-presets { display: flex; gap: 4px; margin-bottom: 6px; }
+.mk-req { min-width: 250px; }
+.mk-req-presets { display: flex; gap: 2px; margin-bottom: 5px; }
 .mk-dow-row { display: flex; gap: 3px; flex-wrap: wrap; }
 .mk-dow-chip { cursor: pointer; }
 .mk-dow-chip input { position: absolute; opacity: 0; width: 0; height: 0; }
@@ -312,8 +312,8 @@ input.mk-inp[type="checkbox"] { width: auto; transform: scale(1.2); cursor: poin
 .schedule-table tr.staff-off td { background: #eceff3; color: #9aa4b2; }
 .schedule-table tr.staff-off .staff-name,
 .schedule-table tr.staff-off .staff-role { color: #9aa4b2; }
-.schedule-table tr.staff-off .cell { cursor: default; }
-.schedule-table tr.staff-off .cell:hover { outline: none; }
+.schedule-table tr.staff-off:not(.row-mine) .cell { cursor: default; }
+.schedule-table tr.staff-off:not(.row-mine) .cell:hover { outline: none; }
 .staff-table tr.staff-off-row td { background: #f1f4f7; }
 .staff-table tr.staff-off-row .staff-inp { color: #9aa4b2; }
 .staff-table .mk-center { text-align: center; }
@@ -398,21 +398,40 @@ th.total-col { background: #0a655a; }
 }
 .modal-card input:disabled { background: #f1f5f9; color: var(--text-muted); }
 .modal-note { font-size: 12px; color: var(--text-muted); margin: 2px 0 0; min-height: 14px; }
+.modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.modal-head h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.modal-x { background: transparent; color: var(--text-muted); font-size: 22px; line-height: 1; padding: 0 6px; }
+.modal-x:hover { color: var(--danger); }
+
+/* สถานะการเผยแพร่ใต้ชื่อกลุ่มงาน */
+.pos-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 6px; }
+.pos-state { font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; }
+.pos-state.ok { color: #047857; background: #ecfdf5; border: 1px solid #6ee7b7; }
+.pos-state.draft { color: #b45309; background: #fffbeb; border: 1px solid #fcd34d; }
+.pos-state-note { font-size: 12.5px; color: var(--text-muted); }
 .modal-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .modal-spacer { flex: 1; }
 
 /* ---- Leave tab ---- */
-.leave-add { display: flex; gap: 8px; margin-bottom: 14px; }
+.leave-add { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; padding: 10px 12px; background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.leave-add-lbl { font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .leave-add select { flex: 1; max-width: 320px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: inherit; font-size: 14px; }
 .leave-table { width: 100%; border-collapse: collapse; }
-.leave-table th, .leave-table td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
-.leave-table thead th { background: var(--primary); color: #fff; font-weight: 600; font-size: 13px; }
-.leave-prio { white-space: nowrap; text-align: center; }
-.leave-move { border: 1px solid var(--border); background: #fff; cursor: pointer; width: 22px; height: 20px; border-radius: 4px; font-size: 10px; margin-left: 2px; }
+.leave-table th, .leave-table td { border: 1px solid var(--border); padding: 5px 10px; text-align: left; vertical-align: middle; }
+.leave-table thead th { background: var(--primary); color: #fff; font-weight: 600; font-size: 13px; padding: 7px 10px; }
+.leave-table tbody tr:hover { background: #f8fafc; }
+.leave-table .lv-prio { width: 92px; white-space: nowrap; text-align: center; }
+.leave-table .lv-name { width: 32%; font-weight: 500; }
+.leave-table .lv-act { width: 128px; white-space: nowrap; text-align: right; }
+.lv-num { display: inline-block; min-width: 18px; font-weight: 700; color: var(--primary); }
+.leave-move { border: 1px solid var(--border); background: #fff; cursor: pointer; width: 22px; height: 20px; border-radius: 4px; font-size: 10px; margin-left: 2px; color: var(--text-muted); }
+.leave-move:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); }
 .leave-move:disabled { opacity: .3; cursor: default; }
-.leave-days-cell { line-height: 2; }
+.leave-days-cell { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.lv-count { font-size: 12px; color: var(--text-muted); margin-left: 4px; }
+.leave-edit { padding: 4px 12px; font-size: 13px; }
 .leave-chip { display: inline-block; min-width: 22px; text-align: center; background: #fff7ed; border: 1px solid #fdba74; color: #c2410c; border-radius: 4px; padding: 1px 5px; font-size: 12px; font-weight: 600; }
-.leave-clear { background: transparent; color: var(--danger); font-size: 18px; line-height: 1; width: 24px; height: 24px; border-radius: 50%; }
+.leave-clear { background: transparent; color: var(--danger); font-size: 18px; line-height: 1; width: 26px; height: 26px; border-radius: 50%; margin-left: 4px; vertical-align: middle; }
 .leave-clear:hover { background: #fef2f2; }
 
 /* ---- Randomize popup ---- */
@@ -451,23 +470,51 @@ th.total-col { background: #0a655a; }
 .bomk-label { flex: 1; min-width: 150px; }
 .bomk-row .mk-color { min-width: 130px; }
 .bomk-del { width: 30px; height: 30px; border-radius: 6px; line-height: 1; padding: 0; }
+.bomk-pos { display: inline-flex; flex-wrap: wrap; gap: 0 8px; min-width: 200px; }
 
-/* ราคาค่าเวร (สรุปเวร) — แยกกลุ่มงาน + ชนิดวัน */
+/* ตารางอัตรา/สรุปเวร (ใช้ร่วมกับแท็บ 📊 สรุปเวร) */
 .section-band { margin: 20px 0 8px; padding: 8px 14px; border-radius: 8px; background: var(--primary); color: #fff; font-weight: 700; font-size: 14px; }
 .price-wrap { display: inline-flex; align-items: center; gap: 3px; }
 .price-cur { color: var(--muted, #64748b); font-weight: 700; }
 .pricegrp-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 12px; border-bottom: 2px solid var(--border); }
 .pricegrp-tab { border: none; background: transparent; padding: 8px 16px; font: inherit; font-weight: 600; color: var(--muted, #64748b); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; }
 .pricegrp-tab.active { color: var(--primary); border-bottom-color: var(--primary); }
-.price-sub-title { font-weight: 700; font-size: 13px; color: var(--primary); margin: 14px 0 6px; }
 .price-table { border-collapse: collapse; width: 100%; }
 .price-table th { text-align: center; font-size: 12px; font-weight: 600; color: var(--muted, #64748b); padding: 4px 8px; border-bottom: 1px solid var(--border); }
 .price-table th.price-mk-col { text-align: left; }
 .price-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: center; }
 .price-table td.price-mk { text-align: left; white-space: nowrap; }
-.price-table .mk-chip { min-width: 28px; height: 22px; font-weight: 700; }
-.price-name { font-size: 13px; color: var(--text, #1e293b); margin-left: 4px; }
 .rate-inp { width: 74px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; font: inherit; text-align: right; }
+
+/* แท็บสรุปเวร (export Excel) */
+.report-rates { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-soft, #f8fafc); }
+.report-rate { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.report-rate > span:first-child { font-weight: 600; }
+.report-rate em { font-style: normal; color: var(--muted, #64748b); font-size: 12px; }
+.report-unit input { width: 150px; }
+.rate-table td.price-mk { font-weight: 600; }
+.rate-table td.muted-note { font-size: 12px; }
+
+/* ตารางตั้งค่าสรุปเวรรายเครื่องหมาย: ลงแผ่นไหน · ราคาวันธรรมดา/วันหยุด · สัญลักษณ์ในแบบฟอร์ม */
+.mark-table th.rm-half { background: rgba(13, 123, 108, .07); border-left: 1px solid var(--border); color: var(--primary); }
+.mark-table th small { font-weight: 400; font-size: 11px; }
+.mark-table td { vertical-align: middle; }
+.mark-table tr.rm-grp td { background: var(--bg-soft, #f8fafc); border-top: 2px solid var(--border); font-weight: 400; }
+.mark-table tr.rm-grp b { color: var(--primary); font-size: 13px; }
+.mark-table tr.rm-sec td { background: var(--primary); color: #fff; font-weight: 700; text-align: left; }
+.mark-table tr.rm-sec small { font-weight: 400; opacity: .85; }
+.mark-table .rm-label { margin-left: 6px; color: var(--text-muted); font-weight: 400; font-size: 12px; }
+.rm-allnote { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
+.rm-sheet { max-width: 200px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: #fff; font: inherit; font-size: 13px; }
+.rm-sym { width: 94px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; font: inherit; font-weight: 600; text-align: center; }
+.rm-unit { margin-left: 3px; color: var(--text-muted); font-style: normal; font-size: 11px; }
+.mk-kind { min-width: 130px; }
+.bomk-kind { min-width: 130px; }
+.bomk-hours { width: 66px; text-align: right; }
+.report-note { margin: 10px 0 0; line-height: 1.7; }
+.report-note .btn-secondary { margin-left: 8px; }
+.report-table th small { font-weight: 400; font-size: 11px; }
+.report-table tr.report-total td { border-top: 2px solid var(--border); background: var(--bg-soft, #f8fafc); }
 .cap-must-chip { cursor: pointer; }
 .cap-must-chip input { position: absolute; opacity: 0; width: 0; height: 0; }
 .cap-must-chip .mk-chip { opacity: .35; outline: 1px dashed transparent; }
@@ -500,18 +547,8 @@ th.total-col { background: #0a655a; }
 .cell.pinned { box-shadow: inset 0 0 0 2px var(--primary); border-radius: 3px; }
 
 /* ---- Workplaces (OPD/IPD…) ---- */
-.wp-row {
-    display: flex; flex-direction: column; gap: 8px;
-    padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff;
-}
-.wp-head { display: flex; align-items: center; gap: 10px; }
-.wp-name { flex: 0 0 160px; }
-.wp-head .pos-meta { margin-right: auto; }
-.wp-rule {
-    display: flex; flex-direction: column; gap: 6px;
-    padding: 8px 10px; background: var(--bg, #f8fafc); border-radius: var(--radius-sm);
-}
-.wp-dow-label { font-size: 13px; font-weight: 600; color: var(--primary); }
+.wp-name { flex: 0 0 170px; }
+.wp-head .pos-meta { white-space: nowrap; }
 .wp-sub { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .wp-sub-lbl { font-size: 13px; color: var(--text-muted); min-width: 62px; }
 .wp-sub-lbl em { font-style: normal; font-size: 11px; opacity: .8; }
@@ -584,12 +621,6 @@ th.total-col { background: #0a655a; }
 /* ---- Roles & login ---- */
 .role-staff .admin-only { display: none !important; }
 
-.user-bar {
-    max-width: 1700px; margin: 0 auto; padding: 8px 24px 0;
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-}
-.user-who { font-weight: 700; color: var(--primary); font-size: 15px; }
-.user-bar-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .admin-publish { display: flex; align-items: center; gap: 10px; }
 .publish-status { font-size: 13px; color: var(--text-muted); }
 .publish-status.ok { color: var(--primary); font-weight: 600; }
@@ -633,21 +664,96 @@ th.total-col { background: #0a655a; }
 .schedule-table tr.row-locked .cell { cursor: default; opacity: .85; }
 .schedule-table tr.row-locked .cell:hover { outline: none; }
 
+/* ---- เมนู ⋯ (แถบบน + หัวการ์ดกลุ่มงาน) ---- */
+.menu-wrap { position: relative; display: inline-flex; }
+.menu-btn { border: 1px solid var(--border); background: #fff; color: var(--text-muted); border-radius: var(--radius-sm); padding: 8px 12px; font-size: 16px; line-height: 1; }
+.menu-btn:hover { color: var(--primary); border-color: var(--primary); }
+.menu-pop {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 232px;
+    background: #fff; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, .14); padding: 6px; display: flex; flex-direction: column; gap: 2px;
+}
+.menu-user { padding: 8px 10px; font-weight: 700; color: var(--primary); font-size: 14px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.menu-item { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent; color: var(--text); padding: 9px 10px; font-size: 14px; font-weight: 500; border-radius: var(--radius-sm); }
+.menu-item:hover { background: #f1f5f9; color: var(--primary); }
+.menu-item.danger:hover { background: #fef2f2; color: var(--danger); }
+.menu-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; font-size: 13px; color: var(--text-muted); }
+.menu-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+/* ---- แท็บย่อยในหน้าตั้งค่า ---- */
+.subtab-nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.subtab-btn {
+    background: #fff; color: var(--text-muted); border: 1px solid var(--border);
+    padding: 9px 16px; font-size: 14px; border-radius: 999px;
+}
+.subtab-btn:hover { color: var(--primary); border-color: var(--primary); }
+.subtab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.subtab-panel { display: none; }
+.subtab-panel.active { display: block; }
+
+/* ---- ช่องกรอก: ความสูง/ขอบ/โฟกัส ให้เหมือนกันทั้งระบบ ---- */
+input[type="text"], input[type="number"], input[type="password"], select {
+    font-family: inherit; color: var(--text); background: #fff;
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:focus, select:focus {
+    outline: none; border-color: var(--secondary); box-shadow: 0 0 0 3px rgba(20, 184, 166, .16);
+}
+.field-row { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field > span { font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+
+/* ---- ตำแหน่ง / สถานที่ทำงาน: 1 แถวต่อรายการ + กติกาซ่อนไว้ใต้ปุ่ม ---- */
+.pos-row, .wp-row { background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
+.wp-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.wp-sum { font-size: 12.5px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.wp-sum b { color: var(--primary); font-weight: 600; }
+.wp-toggle { margin-left: auto; background: #fff; border: 1px solid var(--border); color: var(--text-muted); font-size: 13px; padding: 6px 12px; border-radius: var(--radius-sm); }
+.wp-toggle:hover { color: var(--primary); border-color: var(--primary); }
+.wp-toggle.open { color: var(--primary); border-color: var(--primary); background: #f0fdfa; }
+.wp-rules { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+
+/* ---- ตารางเครื่องหมาย: คอลัมน์หลักเท่านั้น · รายละเอียดอยู่ใน popup ---- */
+.mk-gear { background: #fff; border: 1px solid var(--border); color: var(--text-muted); border-radius: var(--radius-sm); padding: 4px 8px; font-size: 13px; }
+.mk-gear:hover { color: var(--primary); border-color: var(--primary); }
+.mk-modal-card { max-width: 720px; width: 96vw; }
+.mk-group { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; margin-bottom: 12px; }
+.mk-group > h4 { margin: 0 0 10px; font-size: 13px; color: var(--primary); font-weight: 700; letter-spacing: .2px; }
+.mk-group .field-row { gap: 10px 16px; }
+.mk-group select, .mk-group input[type="text"], .mk-group input[type="number"] { padding: 7px 9px; font-size: 14px; }
+.mk-preview-chip { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 34px; border-radius: var(--radius-sm); border: 1px solid var(--border); font-weight: 700; }
+.mk-check { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.mk-modal-hint { font-size: 12.5px; color: var(--text-muted); margin: 10px 0 6px; }
+
 /* ---- Mobile (โทรศัพท์): ย่อ layout + ตารางเลื่อนซ้าย-ขวา ล็อกคอลัมน์ชื่อ ---- */
 @media (max-width: 680px) {
     body { font-size: 15px; }
-    .main-header { padding: 14px 12px 6px; }
-    .main-header h1 { font-size: 19px; }
-    .main-header p { font-size: 11px; }
-    .main-container { padding: 6px 8px 32px; }
+    .main-container { padding: 10px 8px 32px; }
     .content-box { padding: 12px 12px; border-radius: 8px; margin-bottom: 12px; }
     .pos-block { padding: 12px 10px 14px; }
 
-    .user-bar { flex-direction: column; align-items: stretch; }
-    .user-bar-actions { gap: 6px; }
-    .user-bar-actions button { padding: 8px 10px; font-size: 13px; }
-    .control-bar { gap: 10px; }
+    .app-bar-row { padding: 8px 10px; gap: 8px; row-gap: 8px; }
+    .app-brand { font-size: 15px; }
+    .app-brand span { display: none; }
+    .app-bar-actions { gap: 6px; width: 100%; }
+    .app-bar-actions button { padding: 8px 10px; font-size: 13px; }
+    .app-bar-actions .publish-status, .app-bar-actions .refresh-status {
+        flex: 1 1 100%; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .month-nav { flex: 1 1 auto; }
+    .month-nav #yearInput { width: 74px; }
+
+    /* แถวตำแหน่ง/สถานที่: ตัดขึ้นบรรทัดใหม่แทนล้นจอ */
+    .pos-row, .wp-head { flex-wrap: wrap; }
+    .pos-inp, .wp-name { flex: 1 1 150px; min-width: 0; }
+    .pos-pairmode, .wp-sum { width: 100%; margin-left: 0; }
+    .pos-meta { white-space: normal; flex: 1 1 auto; min-width: 0; font-size: 12px; }
+    .subtab-nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .subtab-btn { flex: 0 0 auto; }
+    .pos-pairmode select { flex: 1; min-width: 0; }
+    .wp-toggle { margin-left: auto; }
     .month-nav #monthSelect { min-width: 90px; }
+    .subtab-btn { padding: 8px 12px; font-size: 13px; }
 
     /* แท็บ: เลื่อนแนวนอนได้ ไม่ตัดขึ้นบรรทัดใหม่ */
     .tab-nav { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
@@ -673,6 +779,104 @@ th.total-col { background: #0a655a; }
     /* ตารางตั้งค่าที่กว้าง → เลื่อนในกรอบตัวเอง ไม่ดันหน้า */
     .marker-editor-wrap, .staff-table-wrap { overflow-x: auto; }
 }
+
+
+/* ---- แถบเครื่องมือ + แถบตั้งค่าสรุปเวรที่ยุบ/กางได้ ---- */
+.rep-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-soft, #f8fafc); }
+.rep-space { flex: 1 1 auto; }
+.rep-sum { font-size: 13px; color: var(--text-muted); }
+.rep-sum b { color: var(--primary); }
+.rep-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; font: inherit; font-weight: 600; color: var(--text); text-align: left; cursor: pointer; }
+.rep-toggle:hover { border-color: var(--primary); }
+.rep-toggle small { margin-left: auto; font-weight: 400; color: var(--text-muted); }
+.rep-toggle.open { background: var(--bg-soft, #f8fafc); border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.rep-caret { color: var(--primary); transition: transform .15s; }
+.rep-toggle.open .rep-caret { transform: rotate(90deg); }
+.rep-setbody { padding: 12px 14px; border: 1px solid var(--border); border-top: none; border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
+.rep-sethint { display: block; margin: 0 0 10px; }
+
+/* ---- พรีวิวกระดาษ A4 แนวนอน (1 แผ่น = 1 หน้า · หน้าตาเดียวกับตอนพิมพ์) ---- */
+/* ฝัง TH Sarabun New มากับโปรเจกต์ — ไม่ต้องพึ่งฟอนต์ในเครื่องหรืออินเทอร์เน็ต และไฟล์ชุดนี้ไม่มี
+   ตารางสลับเลขไทย (locl) เลยได้เลขอารบิกเสมอ ตัวอักษรกับตัวเลขจึงเป็นฟอนต์เดียวกันทั้งแผ่น */
+@font-face {
+    font-family: 'THSarabunNew';
+    src: url('../assets/fonts/THSarabunNew.ttf') format('truetype');
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'THSarabunNew';
+    src: url('../assets/fonts/THSarabunNew-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-display: swap;
+}
+.paper-box { position: relative; max-height: 78vh; overflow: auto; padding: 12px; background: #e9edf2; border: 1px solid var(--border); border-radius: var(--radius); }
+.ppr-wrap { width: 297mm; margin: 0 auto 16px; }
+.ppr-tag { margin: 0 0 4px 2px; font-size: 12px; color: var(--text-muted); }
+.paper {
+    display: flex; flex-direction: column; width: 297mm; height: 210mm; padding: 7mm;
+    background: #fff; color: #000; overflow: hidden; box-shadow: 0 2px 10px rgba(0, 0, 0, .18);
+    font-family: 'THSarabunNew', 'TH Sarabun New', 'TH SarabunPSK', sans-serif;
+    font-feature-settings: 'locl' 0, 'lnum' 1;
+    --rowh: 6.2mm; --fs: 12pt;
+}
+.ppr-head { text-align: center; }
+.ppr-h { line-height: 1.28; outline: none; border-radius: 3px; }
+.ppr-h0, .ppr-h1 { font-size: 16pt; font-weight: 700; }
+.ppr-hn { font-size: 15pt; }
+.ppr-h:hover { background: #fffbeb; box-shadow: 0 0 0 1px #fcd34d; }
+.ppr-h:focus { background: #fff; box-shadow: 0 0 0 2px var(--secondary); }
+.ppr-table { width: 100%; margin-top: 2mm; border-collapse: collapse; table-layout: fixed; font-size: var(--fs); }
+.ppr-table th, .ppr-table td { height: var(--rowh); padding: 0; border: 0.4px solid #000; text-align: center; line-height: 1.05; overflow: hidden; }
+.ppr-table th { font-size: calc(var(--fs) * .92); font-weight: 400; }
+.ppr-table td.ppr-name { padding-left: 1.5mm; text-align: left; white-space: nowrap; }
+.ppr-day { font-size: calc(var(--fs) * .9); }
+.ppr-day.tiny { font-size: calc(var(--fs) * .62); }
+.ppr-table .hol { background: #d9d9d9; }
+.ppr-total td { padding-right: 3mm; text-align: right; }
+.ppr-tl { display: flex; justify-content: flex-end; padding-left: 2mm; }
+.ppr-tl.both { justify-content: space-between; }
+.ppr-tl.both > span:last-child { padding-right: 12%; }
+.ppr-total td + td { padding: 0; text-align: center; }
+.ppr-empty td { height: 12mm; color: #94a3b8; }
+.ppr-notes { margin-top: 4mm; }
+.ppr-nrow { position: relative; }
+.ppr-note { min-height: 6mm; padding: 0 1mm; line-height: 1.5; outline: none; border-radius: 3px; }
+body:not(.printing-paper) .ppr-note:empty::before { content: 'พิมพ์ข้อความ / ช่องเซ็นชื่อที่นี่'; color: #c7cdd4; }
+.ppr-note:hover { background: #fffbeb; box-shadow: 0 0 0 1px #fcd34d; }
+.ppr-note:focus { background: #fff; box-shadow: 0 0 0 2px var(--secondary); }
+.ppr-ndel { position: absolute; right: -7mm; top: 1mm; width: 20px; height: 20px; padding: 0; border-radius: 5px; border: 1px solid var(--border); background: #fff; color: var(--danger); line-height: 1; opacity: 0; transition: opacity .12s; }
+.ppr-nrow:hover .ppr-ndel { opacity: 1; }
+.ppr-nadd { margin-top: 2mm; padding: 4px 10px; border: 1px dashed var(--border); border-radius: 6px; background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; }
+.ppr-nadd:hover { border-color: var(--primary); color: var(--primary); }
+
+/* ข้อความคงที่บนตาราง (หัวคอลัมน์ / คำว่ารวม) คลิกแก้ได้เหมือนหัวกระดาษ */
+.ppr-lb { display: inline-block; min-width: 8px; outline: none; border-radius: 2px; }
+body:not(.printing-paper) .ppr-lb:hover { background: #fffbeb; box-shadow: 0 0 0 1px #fcd34d; }
+.ppr-lb:focus { background: #fff; box-shadow: 0 0 0 2px var(--secondary); }
+
+/* แถบจัดรูปแบบกล่องข้อความ — ลอยเหนือบรรทัดที่กำลังพิมพ์ (อยู่นอกพื้นที่ซูม จึงคลิกง่ายทุกระดับซูม) */
+.ppr-tools {
+    position: absolute; z-index: 30; display: none; align-items: center; gap: 2px; padding: 4px 6px;
+    background: #fff; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18);
+}
+.ppr-tbtn {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 27px; height: 27px;
+    padding: 0 6px; border: 1px solid transparent; border-radius: 5px; background: transparent;
+    color: var(--text); font-family: inherit; font-size: 14px;
+}
+.ppr-tbtn:hover { background: #f1f5f9; }
+.ppr-tbtn.on { background: #d7f2ee; border-color: var(--primary); color: var(--primary); }
+.ppr-tsize { min-width: 22px; text-align: center; font-size: 12.5px; color: var(--text-muted); }
+.ppr-tsep { width: 1px; height: 18px; margin: 0 3px; background: var(--border); }
+.al {
+    display: block; width: 15px; height: 11px; background-repeat: no-repeat;
+    background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor);
+    background-size: 15px 2px, 9px 2px, 15px 2px;
+}
+.al-l { background-position: left top, left center, left bottom; }
+.al-c { background-position: center top, center center, center bottom; }
+.al-r { background-position: right top, right center, right bottom; }
 
 /* ---- Print: A4 landscape — full-width table, each position on its own page ---- */
 @media print {
@@ -720,4 +924,22 @@ th.total-col { background: #0a655a; }
         -webkit-print-color-adjust: exact; print-color-adjust: exact;
     }
     .table-title h2 { font-size: 13px; }
+}
+
+/* ---- พิมพ์กระดาษสรุปเวร (กดปุ่ม 🖨️ ในแท็บสรุปเวร → body.printing-paper) ---- */
+@media print {
+    body.printing-paper .app-bar,
+    body.printing-paper .no-paper,
+    body.printing-paper .ppr-tag { display: none !important; }
+    body.printing-paper .tab-panel { display: none !important; }
+    body.printing-paper .tab-panel[data-panel="report"] { display: block !important; }
+    body.printing-paper .main-container { max-width: none; width: 100%; margin: 0; padding: 0; }
+    body.printing-paper .paper-box { max-height: none; overflow: visible; padding: 0; background: none; border: none; }
+    body.printing-paper #paperArea { zoom: 1 !important; }
+    body.printing-paper .ppr-h:hover,
+    body.printing-paper .ppr-note:hover { background: none; box-shadow: none; }
+    body.printing-paper .ppr-wrap { width: auto; margin: 0; }
+    /* ขอบกระดาษมาจาก @page (7mm) แล้ว — กล่องจึงเท่ากับพื้นที่พิมพ์พอดี */
+    body.printing-paper .paper { width: 283mm; height: 196mm; padding: 0; box-shadow: none; break-after: page; page-break-after: always; }
+    body.printing-paper .ppr-wrap:last-child .paper { break-after: auto; page-break-after: auto; }
 }

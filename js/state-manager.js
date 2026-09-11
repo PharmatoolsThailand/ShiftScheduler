@@ -15,7 +15,7 @@ const App = {
         positions: [],    // [{ id, name }] — เภสัชกร / เจ้าพนักงานเภสัชกรรม ...
         workplaces: [],   // [{ id, name, noNightDows:[] }] — OPD/IPD... · noNightDows = วันที่ต้องมาครบ (สุ่มเลี่ยง ด)
         staff: [],        // [{ id, name, role, pos, workplace }]
-        markers: [],      // [{ id, text, deco, color, group, work, label, pos }]
+        markers: [],      // [{ id, text, deco, color, group, work, label, pos, kind }] — kind = ประเภทเวรสำหรับสรุปเงิน
         schedules: {},    // { 'YYYY-MM': { staffId: { day: markerId } } }
         customHolidays: {}, // { beYear: { 'MM-DD': name } } — user-added holidays for future years
         leaves: {},       // { 'YYYY-MM': { staffId: [dayNumbers] } } — leave days per month
@@ -27,8 +27,11 @@ const App = {
         locks: {},              // { 'YYYY-MM': { staffId: [dayNumbers] } } — cells set manually by admin → preserved (not re-randomized), shared across drafts
         activeDraft: {},        // { posId: 1|2|3 } — draft ร่างสุ่มที่แต่ละตำแหน่งเลือกดู/แก้ (วันลา+pin ใช้ร่วมทุกร่าง)
         publishedPos: {},       // { posId: 'timestamp' } — เผยแพร่แยกต่อกลุ่ม/ตำแหน่ง (เจ้าหน้าที่เห็นเฉพาะกลุ่มที่เผยแพร่)
-        boMarkers: [],          // [{ id, text, color, label }] — เครื่องหมายเวร back office (ชุดแยกจากเวรหลัก · ผู้ใช้กำหนดเอง)
-        backoffice: {}          // { 'YYYY-MM': { staffId: { day: [boMarkerIds] } } } — เวรเบิก back office (บุคลากรลงเอง ไม่เกี่ยวการสุ่ม)
+        boMarkers: [],          // [{ id, text, color, label, kind, hours }] — เครื่องหมายเวร back office (ชุดแยกจากเวรหลัก · ผู้ใช้กำหนดเอง)
+        backoffice: {},         // { 'YYYY-MM': { staffId: { day: [boMarkerIds] } } } — เวรเบิก back office (บุคลากรลงเอง ไม่เกี่ยวการสุ่ม)
+        reportRates: {},        // { posId: { normal|smc|support|oncall: { weekday, holiday } } } — ราคาเริ่มต้นต่อประเภทเวร (ใช้เมื่อไม่ได้ตั้งรายตัว)
+        reportMarks: {},        // { posId: { markerId: { wdSheet, holSheet, wdRate, holRate, sym } } } — เครื่องหมายนี้ลงแผ่นไหน ราคาเท่าไร สัญลักษณ์อะไร
+        reportForm: {}          // { s1..s5: { head:[], footL:[], footR:[] } } — ข้อความหัว/ท้ายกระดาษที่แก้เองในหน้าพรีวิว (ว่าง = ค่าเริ่มต้นใน ReportForm)
     },
 
     // ---- session (role login, not synced) ----
@@ -295,10 +298,20 @@ const App = {
 
     // ---- Back office: เครื่องหมายชุดแยก + ตารางเบิกเวร (บุคลากรลงเอง ไม่ยุ่งการสุ่ม/เผยแพร่) ----
     getBoMarker(id) { return (this.data.boMarkers || []).find(m => m.id === id) || null; },
+    // ไม่เคยตั้งกลุ่มงาน = ใช้ได้ทุกกลุ่ม (ของเดิมก่อนมีฟีเจอร์นี้)
+    boMarkerInPos(m, posId) { return !!m && (!m.positions || m.positions.includes(posId)); },
+    toggleBoMarkerPosition(id, posId, on) {
+        const m = this.getBoMarker(id);
+        if (!m) return;
+        if (!m.positions) m.positions = this.allPosIds();
+        m.positions = on ? m.positions.concat(m.positions.includes(posId) ? [] : [posId])
+            : m.positions.filter(p => p !== posId);
+        this.save();
+    },
     addBoMarker() {
         const id = 'bo' + Date.now() + Math.floor(Math.random() * 1000);
         if (!this.data.boMarkers) this.data.boMarkers = [];
-        this.data.boMarkers.push({ id, text: '', color: this.DEFAULT_COLOR, label: '' });
+        this.data.boMarkers.push({ id, text: '', color: this.DEFAULT_COLOR, label: '', positions: this.allPosIds() });
         this.save();
         return id;
     },
@@ -328,20 +341,133 @@ const App = {
         this.save();
     },
 
-    // ราคาค่าเวร แยกตาม กลุ่มงาน (posId) + ชนิดวัน (cat: 'weekday'|'weekend'|'pubhol') — เตรียมสรุปยอด (marker + boMarker ใช้ร่วมกัน)
-    rateOf(m, posId, cat) {
-        const p = m && m.prices && m.prices[posId], v = p && p[cat];
-        return (v === 0 || v) ? Number(v) : 0;
+    // ---- ประเภทเวรสำหรับสรุปเงิน (kind) — ผูกกับเครื่องหมายตายตัว ระบบไม่เดาจากข้อความ ----
+    // เวรหลัก: เช้า/บ่าย → แผ่น 1 · ดึก → แผ่น 1 (วันหยุด) หรือ แผ่น 3 (ธรรมดา ไม่มีเงิน) · SMC → แผ่น 2
+    MARKER_KINDS: [['morning', 'เวรเช้า'], ['afternoon', 'เวรบ่าย'], ['night', 'เวรดึก'], ['smc', 'SMC'], ['none', 'ไม่นับ']],
+    BO_KINDS: [['support', 'เวรสนับสนุน'], ['oncall', 'on call'], ['none', 'ไม่นับ']],
+    // แผ่นในแบบฟอร์มเบิกเงิน · เครื่องหมายเวรหลักลงได้แผ่น 1-3 · เวร back office ลงแผ่น 4-5 (คิดเป็นชั่วโมง)
+    SHEETS: [[1, 'แผ่น 1 เวรปกติ'], [2, 'แผ่น 2 SMC'], [3, 'แผ่น 3 ดึกวันธรรมดา'], [0, 'ไม่นับ']],
+    BO_SHEETS: [[4, 'แผ่น 4 เวรสนับสนุน'], [5, 'แผ่น 5 on call'], [0, 'ไม่นับ']],
+    // แผ่นเริ่มต้นของแต่ละประเภท [วันธรรมดา, วันหยุด] — ดึกวันธรรมดาไปแผ่น 3 (แลกเป็น off) · วันหยุดไปแผ่น 1
+    KIND_SHEET: { morning: [1, 1], afternoon: [1, 1], night: [3, 1], smc: [2, 2], support: [4, 4], oncall: [5, 5], none: [0, 0] },
+    SHEET_RATE: { 1: 'normal', 2: 'smc', 4: 'support', 5: 'oncall' },   // แผ่น 3 ไม่มีช่องจำนวนเงิน
+
+    // ยังไม่ได้เลือกประเภทเอง → เดาจากช่วงเวลา/ข้อความ (ของเก่าใช้ได้ทันที · เลือกเองแล้วยึดตามที่เลือก)
+    markerKind(m) {
+        if (!m) return 'none';
+        if (m.kind) return m.kind;
+        if (this.isNoAfternoonMarker(m)) return 'none';                       // x = ตัวกันเวร
+        if ((m.text || '').trim().toLowerCase() === 'smc') return 'smc';
+        if (!m.work) return 'none';                                            // ไม่ติ๊ก "นับงาน"
+        if (m.slot === 'night') return 'night';
+        if (m.slot === 'afternoon') return 'afternoon';
+        if (m.slot === 'morning' || m.slot === 'day') return 'morning';
+        return 'none';
     },
-    _setRate(m, posId, cat, val) {
-        if (!m) return;
-        if (!m.prices) m.prices = {};
-        if (!m.prices[posId]) m.prices[posId] = {};
-        if (val === '' || val == null) delete m.prices[posId][cat]; else m.prices[posId][cat] = val;
+    boMarkerKind(m) {
+        if (!m) return 'none';
+        if (m.kind) return m.kind;
+        const t = (m.text || '').trim();
+        if (/^\d+(\.\d+)?$/.test(t)) return 'support';
+        if (/^บส/.test(t)) return 'oncall';
+        return 'none';
+    },
+    // ชั่วโมงที่เบิกได้ของเวร back office 1 ครั้ง — กรอกเองได้ · ไม่กรอก = อ่านตัวเลขท้ายโค้ด ("4"→4, "บสi3"→3)
+    boMarkerHours(m) {
+        if (!m) return 0;
+        if (m.hours === 0 || m.hours) return Number(m.hours) || 0;
+        const g = (m.text || '').trim().match(/(\d+(?:\.\d+)?)\s*$/);
+        return g ? Number(g[1]) : 0;
+    },
+
+    // ---- อัตราค่าตอบแทนสรุปเวร: กลุ่มงาน × ประเภทเวร × ชนิดวัน — ค่าเริ่มต้นตามแบบฟอร์มเบิกเงินของ รพ. ----
+    // ราคาต่อ 1 เวร (แผ่น 1-2) หรือต่อ 1 ชั่วโมง (แผ่น 4-5) — ปรับรายเครื่องหมายทับได้ที่ reportMarks
+    DEFAULT_REPORT_RATES: {
+        normal: { weekday: 810, holiday: 810 },
+        smc: { weekday: 500, holiday: 500 },
+        support: { weekday: 50, holiday: 60 },
+        oncall: { weekday: 101, holiday: 101 }
+    },
+    reportRates(posId) {
+        const saved = (this.data.reportRates || {})[posId] || {};
+        const out = {};
+        Object.keys(this.DEFAULT_REPORT_RATES).forEach(k => {
+            out[k] = {};
+            Object.keys(this.DEFAULT_REPORT_RATES[k]).forEach(d => {
+                const v = saved[k] && saved[k][d];
+                out[k][d] = (v === 0 || v) ? Number(v) : this.DEFAULT_REPORT_RATES[k][d];
+            });
+        });
+        return out;
+    },
+    // การตั้งค่าที่ใช้จริงของเครื่องหมาย 1 ตัวในกลุ่มงานนี้ — ไม่ได้ตั้งเอง = ตามประเภทเวร (kind)
+    reportMark(posId, m, isBo) {
+        const kind = isBo ? this.boMarkerKind(m) : this.markerKind(m);
+        const def = this.KIND_SHEET[kind] || [0, 0];
+        const saved = ((this.data.reportMarks || {})[posId] || {})[m.id] || {};
+        const numOr = (v, d) => (v === 0 || v) ? Number(v) : d;
+        const wdSheet = numOr(saved.wdSheet, def[0]), holSheet = numOr(saved.holSheet, def[1]);
+        const rate = (sheet, holiday, own) => {
+            if (own === 0 || own) return Number(own);
+            const row = this.reportRates(posId)[this.SHEET_RATE[sheet]];
+            if (!row) return 0;                                  // แผ่น 3 / ไม่นับ = ไม่มีเงิน
+            const v = holiday ? row.holiday : row.weekday;
+            return (v === 0 || v) ? v : 0;
+        };
+        return {
+            wdSheet, holSheet,
+            wdRate: rate(wdSheet, false, saved.wdRate),
+            holRate: rate(holSheet, true, saved.holRate),
+            sym: (saved.sym || '').trim() || (m.text || '').trim()
+        };
+    },
+    setReportMark(posId, markerId, field, val) {
+        if (!this.data.reportMarks) this.data.reportMarks = {};
+        const p = this.data.reportMarks[posId] || (this.data.reportMarks[posId] = {});
+        const o = p[markerId] || (p[markerId] = {});
+        if (val === '' || val == null) delete o[field];
+        else o[field] = field === 'sym' ? String(val).trim() : Number(val);
+        if (!Object.keys(o).length) delete p[markerId];
         this.save();
     },
-    setMarkerRate(id, posId, cat, val) { this._setRate(this.getMarker(id), posId, cat, val); },
-    setBoMarkerRate(id, posId, cat, val) { this._setRate(this.getBoMarker(id), posId, cat, val); },
+    // ตั้งราคาทีเดียวทั้งกลุ่ม: เขียนราคาเริ่มต้นของประเภท + ล้างราคาที่เคยตั้งรายตัวไว้ (ทุกแถวจึงเห็นเลขเดียวกัน)
+    setGroupRate(posId, rateKey, dayType, val, markerIds) {
+        const own = dayType === 'holiday' ? 'holRate' : 'wdRate';
+        const p = (this.data.reportMarks || {})[posId];
+        if (p) (markerIds || []).forEach(id => { if (p[id]) delete p[id][own]; });
+        this.setReportRate(posId, rateKey, dayType, val);
+    },
+    setReportRate(posId, rateKey, dayType, val) {
+        if (!this.DEFAULT_REPORT_RATES[rateKey] || !(dayType in this.DEFAULT_REPORT_RATES[rateKey])) return;
+        if (!this.data.reportRates) this.data.reportRates = {};
+        const p = this.data.reportRates[posId] || (this.data.reportRates[posId] = {});
+        if (!p[rateKey]) p[rateKey] = {};
+        if (val === '' || val == null) delete p[rateKey][dayType];
+        else p[rateKey][dayType] = Number(val);
+        this.save();
+    },
+
+    // ชุดเครื่องหมาย back office เริ่มต้น (โค้ด/ประเภท/ชั่วโมง พร้อมใช้กับแผ่น 4-5)
+    BO_PRESET: [1, 2, 3, 4, 5, 6, 7, 8].map(n =>
+        ({ text: String(n), color: '#ccfbf1', label: 'เวรสนับสนุน ' + n + ' ชม.', kind: 'support', hours: n })
+    ).concat([1, 2, 3, 4].map(n =>
+        ({ text: 'บสi' + n, color: '#ffedd5', label: 'on call (i) ' + n + ' ชม.', kind: 'oncall', hours: n })
+    )).concat([1, 2, 3, 4].map(n =>
+        ({ text: 'บสo' + n, color: '#ede9fe', label: 'on call (o) ' + n + ' ชม.', kind: 'oncall', hours: n })
+    )),
+    // เพิ่มเฉพาะโค้ดที่ยังไม่มี — ของเดิมและเวรที่ลงไว้แล้วไม่ถูกแตะ
+    seedBoPreset() {
+        if (!this.data.boMarkers) this.data.boMarkers = [];
+        const have = new Set(this.data.boMarkers.map(m => (m.text || '').trim()));
+        let added = 0;
+        this.BO_PRESET.forEach((p, i) => {
+            if (have.has(p.text)) return;
+            this.data.boMarkers.push({ id: 'bo' + Date.now() + i, ...p });
+            added++;
+        });
+        if (added) this.save();
+        return added;
+    },
 
     ymKey(year, month) {
         return year + '-' + String(month).padStart(2, '0');
@@ -876,7 +1002,7 @@ const App = {
     // ---- แยกหมวดเก็บ backend + บันทึกเฉพาะส่วนที่แก้ (ลด token) — SECTION_FIELDS ต้องตรงกับ apps-script ----
     SECTION_FIELDS: {
         meta: ['year', 'month', 'published', 'publishedAt', 'publishedPos', 'splitFlip', 'activeDraft', 'adminPass', 'unit', 'sheetUrl', 'autoSync'],
-        settings: ['markers', 'positions', 'workplaces', 'splits', 'boMarkers', 'customHolidays'],
+        settings: ['markers', 'positions', 'workplaces', 'splits', 'boMarkers', 'customHolidays', 'reportRates', 'reportMarks', 'reportForm'],
         schedules: ['schedules'],
         pubsched: ['publishedSchedules'],
         leaves: ['leaves', 'leaveOrder'],
@@ -918,7 +1044,7 @@ const App = {
             const store = board[ym] = board[ym] || {};
             Object.keys(ov[ym]).forEach(sid => {
                 const cells = ov[ym][sid];
-                if (cells && Object.keys(cells).length) store[sid] = cells; else delete store[sid];
+                if (cells && Object.keys(cells).length) store[sid] = cells;   // overlay ว่าง = ไม่มีการแลก ห้ามลบเวรที่เผยแพร่
             });
         });
         this.data.swapOverlay = null;
@@ -967,13 +1093,16 @@ const App = {
             if (m.reqPubHol === undefined) m.reqPubHol = !!m.reqHoliday;
             // "ครึ่งวัน" (light) — smc เป็นเวรเบาโดยปริยาย (ใช้กับกติกาพักเสาร์-อาทิตย์)
             if (m.light === undefined) m.light = (m.text || '').trim().toLowerCase() === 'smc';
-            // ราคาเดี่ยว (price) → prices { posId: { weekday } } แยกกลุ่มงาน + ชนิดวัน
-            if (m.price != null && !m.prices) { m.prices = {}; (m.positions || all).forEach(pid => { m.prices[pid] = { weekday: m.price }; }); }
-            delete m.price;
         });
-        (this.data.boMarkers || []).forEach(m => {
-            if (m.price != null && !m.prices) { m.prices = {}; all.forEach(pid => { m.prices[pid] = { weekday: m.price }; }); }
-            delete m.price;
+
+        // อัตราสรุปเวรแบบเก่า (คีย์แบน) → กลุ่มงาน × ประเภทเวร × ชนิดวัน
+        Object.values(this.data.reportRates || {}).forEach(r => {
+            if (r.shift != null) r.normal = { weekday: r.shift, holiday: r.shift };
+            if (typeof r.smc === 'number') r.smc = { weekday: r.smc, holiday: r.smc };
+            if (typeof r.oncall === 'number') r.oncall = { weekday: r.oncall, holiday: r.oncall };
+            if (r.supportWeekday != null || r.supportHoliday != null)
+                r.support = { weekday: r.supportWeekday, holiday: r.supportHoliday };
+            delete r.shift; delete r.night; delete r.supportWeekday; delete r.supportHoliday;
         });
     }
 };

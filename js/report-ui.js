@@ -1,0 +1,221 @@
+// แท็บ 📊 สรุปเวร — แถบตั้งค่า (ยุบได้) + พรีวิวกระดาษ A4 แนวนอนแบบเรียลไทม์ + export Excel 5 แผ่น
+const ReportUI = {
+    posId: null,
+    SET_KEY: 'ss_repSetOpen',
+    setOpen() { try { return localStorage.getItem(this.SET_KEY) === '1'; } catch (e) { return false; } },
+    toggleSet() {
+        const open = !this.setOpen();
+        try { localStorage.setItem(this.SET_KEY, open ? '1' : '0'); } catch (e) { /* ไม่มี storage = ไม่จำ */ }
+        this.render();
+    },
+    // จัดแถวเป็นกลุ่มตามประเภทเวร · rate = คีย์ราคาที่ตั้งทั้งกลุ่มได้ (เช้ากับบ่ายราคาเดียวกันเสมอ จึงรวมกลุ่ม)
+    GROUPS: [
+        { rate: 'normal', title: 'เวรปกติ (เช้า / บ่าย)', kinds: ['morning', 'afternoon'] },
+        { rate: '', title: 'เวรดึก', kinds: ['night'], note: 'วันธรรมดาลงแผ่น 3 ไม่มีเงิน · วันหยุดใช้ราคาแผ่น 1' },
+        { rate: 'smc', title: 'SMC', kinds: ['smc'] },
+        { rate: '', title: 'ไม่นับในสรุปเวร', kinds: ['none'] }
+    ],
+    BO_GROUPS: [
+        { rate: 'support', title: 'เวรสนับสนุน', kinds: ['support'], unit: '/ชม.' },
+        { rate: 'oncall', title: 'on call', kinds: ['oncall'], unit: '/ชม.' },
+        { rate: '', title: 'ไม่นับในสรุปเวร', kinds: ['none'] }
+    ],
+
+    curPos() {
+        const list = App.data.positions || [];
+        if (!list.length) return null;
+        if (!this.posId || !list.find(p => p.id === this.posId)) this.posId = list[0].id;
+        return this.posId;
+    },
+
+    num(v, dec) { return v ? v.toLocaleString('en-US', { maximumFractionDigits: dec || 0 }) : ''; },
+
+    ZOOMS: [['fit', 'พอดีจอ'], ['50', '50%'], ['75', '75%'], ['100', '100%'], ['140', '140%']],
+
+    // ยอดรวมสั้น ๆ บนแถบเครื่องมือ — เห็นทันทีว่าเดือนนี้ได้เท่าไร
+    sumLine(m) {
+        const money = m.normal.amount + m.smc.amount + m.support.amount + m.oncall.amount;
+        const p = [];
+        if (m.normal.count) p.push('เวรปกติ ' + m.normal.count + ' เวร');
+        if (m.smc.count) p.push('SMC ' + m.smc.count + ' เวร');
+        if (m.night.count) p.push('ดึกวันธรรมดา ' + m.night.count + ' วัน');
+        if (m.support.wdHours || m.support.holHours) p.push('สนับสนุน ' + this.num(m.support.wdHours + m.support.holHours, 2) + ' ชม.');
+        if (m.oncall.hours) p.push('on call ' + this.num(m.oncall.hours, 2) + ' ชม.');
+        p.push('<b>รวม ' + this.num(money, 2) + ' บาท</b>');
+        return p.join(' · ');
+    },
+
+    render() {
+        const wrap = UI.el('reportContainer');
+        if (!wrap) return;
+        const posId = this.curPos();
+        if (!posId) { wrap.innerHTML = '<div class="content-box empty-hint">ยังไม่มีกลุ่มงาน</div>'; return; }
+        const model = this._model = ReportData.build(posId);
+        const open = this.setOpen();
+        const tabs = App.data.positions.map(p =>
+            `<button class="pricegrp-tab${p.id === posId ? ' active' : ''}" data-pos="${p.id}" type="button">${UI.esc(p.name)}</button>`).join('');
+        const zoom = ReportPaper.zoom();
+        const zoomOpts = this.ZOOMS.map(([v, l]) => `<option value="${v}"${v === zoom ? ' selected' : ''}>${l}</option>`).join('');
+
+        wrap.innerHTML = `<div class="content-box no-paper">
+            <div class="table-title">
+                <h2>📊 สรุปเวร <span class="pos-sub">${UI.esc(model.posName)} · ${model.monthName} ${model.year}</span></h2>
+                <span class="table-hint">${model.published
+                ? 'ยึดตารางที่เผยแพร่ + การแลกเวรของเจ้าหน้าที่เท่านั้น · กระดาษด้านล่างคือหน้าตาจริงตอนพิมพ์ A4 แนวนอน (แก้หัวกระดาษ/เพิ่มกล่องข้อความได้เลย)'
+                : '⚠ เดือนนี้ยังไม่ได้เผยแพร่ตารางของกลุ่มนี้ — สรุปเวรจะขึ้นหลังกด 🌐 เผยแพร่ ในแท็บตารางเวร'}</span>
+            </div>
+            <div class="pricegrp-tabs">${tabs}</div>
+            <div class="rep-toolbar">
+                <label class="report-rate"><span>หน่วยงาน</span>
+                    <input id="reportUnit" class="bomk-inp" value="${UI.esc(App.data.unit || '')}" placeholder="เช่น เภสัชกรรม"></label>
+                <span class="rep-sum">${this.sumLine(model)}</span>
+                <span class="rep-space"></span>
+                <label class="report-rate"><span>ซูม</span><select id="paperZoom" class="rm-sheet">${zoomOpts}</select></label>
+                <button id="paperPrintBtn" class="btn-secondary" type="button"${model.published ? '' : ' disabled'}>🖨️ พิมพ์กระดาษ</button>
+                <button id="reportExportBtn" class="btn-primary" type="button"${model.published ? '' : ' disabled'}>⬇ Excel 5 แผ่น</button>
+                <span id="reportStatus" class="publish-status"></span>
+            </div>
+            <button id="repSetToggle" class="rep-toggle${open ? ' open' : ''}" type="button" aria-expanded="${open}">
+                <span class="rep-caret">▸</span> ⚙️ ตั้งค่าเครื่องหมาย · ราคา · ลงกระดาษแผ่นไหน
+                <small>${open ? 'กดเพื่อซ่อน' : 'กดเพื่อเปิดตั้งค่า'}</small></button>
+            <div id="repSetBody" class="rep-setbody"${open ? '' : ' hidden'}>
+                <p class="table-hint rep-sethint">กำหนดรายเครื่องหมายได้เลยว่า <b>ลงกระดาษแผ่นไหน</b> · <b>ราคาวันธรรมดา/วันหยุดเท่าไร</b> · <b>พิมพ์เป็นสัญลักษณ์อะไร</b> ในแบบฟอร์ม — แต่ละกลุ่มงานตั้งของตัวเองแยกกัน<br>เครื่องหมายอยู่กลุ่มไหน ยึดตาม “ประเภท (สรุปเวร)” ในแท็บ ⚙️ ตั้งค่าเวร · ถ้าคนไหนมีหลายราคาในแผ่นเดียว ช่อง “อัตรา” จะเว้นว่าง (จำนวนเงินยังคิดครบ)</p>
+                <div class="table-scroll"><table class="price-table rate-table mark-table">${this.markTableHtml(posId)}</table></div>
+                ${this.boHint()}
+            </div>
+        </div>
+        ${model.published
+                ? `<div class="paper-box"><div id="paperArea">${ReportPaper.render(model)}</div></div>`
+                : `<div class="content-box empty-hint">⚠ ยังไม่ได้เผยแพร่ตารางเวรเดือน ${model.monthName} ${model.year} ของกลุ่ม ${UI.esc(model.posName)}<br>
+                    <span class="muted-note">สรุปเวรยึดตารางที่เผยแพร่แล้ว + การแลกเวรของเจ้าหน้าที่เท่านั้น — กลับไปที่แท็บ 🗓️ ตารางเวร แล้วกด 🌐 เผยแพร่ ก่อน</span></div>`}`;
+        ReportPaper.fit();
+        ReportPaper.applyZoom();
+    },
+
+    // โมเดลล่าสุดที่วาดอยู่ (ใช้ตอนเติมค่า {เดือน} ฯลฯ กลับเข้าหัวกระดาษ)
+    model() { return this._model || ReportData.build(this.curPos()); },
+
+    // วาดเฉพาะกระดาษ (ตอนแก้ข้อความบนฟอร์ม) — คงตำแหน่งเลื่อนไว้
+    renderPaper() {
+        const area = UI.el('paperArea');
+        if (!area) return this.render();
+        const box = area.parentElement, top = box.scrollTop;
+        this._model = ReportData.build(this.curPos());
+        area.innerHTML = ReportPaper.render(this._model);
+        ReportPaper.fit();
+        ReportPaper.applyZoom();
+        box.scrollTop = top;
+    },
+
+    markTableHtml(posId) {
+        const head = `<tr><th class="price-mk-col" rowspan="2">เครื่องหมาย</th>
+                <th rowspan="2">สัญลักษณ์<br><small>ที่พิมพ์ในแบบฟอร์ม</small></th>
+                <th colspan="2" class="rm-half">วันธรรมดา</th>
+                <th colspan="2" class="rm-half">วันหยุด <small>(ส-อา / ราชการ)</small></th></tr>
+            <tr><th>ลงกระดาษแผ่นที่</th><th>ราคา</th><th>ลงกระดาษแผ่นที่</th><th>ราคา</th></tr>`;
+        const mks = App.data.markers.filter(m => App.markerInPos(m, posId));
+        const bos = (App.data.boMarkers || []).filter(m => App.boMarkerInPos(m, posId));
+        const boHead = bos.length
+            ? '<tr class="rm-sec"><td colspan="6">🗂️ เวร Back Office <small>— เบิกเป็นชั่วโมง (แผ่น 4-5)</small></td></tr>'
+            : '';
+        return head + this.groupRows(posId, this.GROUPS, mks, false)
+            + boHead + this.groupRows(posId, this.BO_GROUPS, bos, true);
+    },
+
+    groupRows(posId, groups, list, isBo) {
+        const kindOf = m => isBo ? App.boMarkerKind(m) : App.markerKind(m);
+        return groups.map(g => {
+            const rows = list.filter(m => g.kinds.includes(kindOf(m)));
+            if (!rows.length) return '';
+            return this.grpHead(posId, g, rows) + rows.map(m => this.markRow(posId, m, isBo, g)).join('');
+        }).join('');
+    },
+
+    // หัวกลุ่ม: ชื่อประเภท + ช่องตั้งราคาทีเดียวทั้งกลุ่ม (วางตรงคอลัมน์ราคา — แก้แล้วทุกแถวในกลุ่มเปลี่ยนตาม)
+    grpHead(posId, g, rows) {
+        const label = `<b>${g.title}</b> <small class="muted-note">${rows.length} เครื่องหมาย${g.note ? ' · ' + g.note : ''}</small>`;
+        if (!g.rate) return `<tr class="rm-grp"><td class="price-mk" colspan="6">${label}</td></tr>`;
+        const ids = rows.map(m => m.id).join(',');
+        const r = App.reportRates(posId)[g.rate];
+        const inp = day => `<label class="price-wrap"><span class="price-cur">฿</span>
+            <input class="rate-inp rm-bulk-inp" data-key="${g.rate}" data-day="${day}" data-ids="${ids}" type="number" min="0" step="1"
+                value="${r[day]}" title="เปลี่ยนราคาให้ทุกแถวในกลุ่มนี้พร้อมกัน"></label>${g.unit ? `<em class="rm-unit">${g.unit}</em>` : ''}`;
+        return `<tr class="rm-grp"><td class="price-mk" colspan="3">${label}
+                <small class="rm-allnote">ตั้งราคาทั้งกลุ่ม →</small></td>
+            <td>${inp('weekday')}</td><td></td><td>${inp('holiday')}</td></tr>`;
+    },
+
+    markRow(posId, m, isBo, g) {
+        const c = App.reportMark(posId, m, isBo);
+        const bo = isBo ? '1' : '';
+        const sheetSel = (field, cur) => `<select class="rm-inp rm-sheet" data-id="${m.id}" data-bo="${bo}" data-field="${field}">`
+            + (isBo ? App.BO_SHEETS : App.SHEETS).map(([v, l]) =>
+                `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('') + '</select>';
+        const rateCell = (field, sheet, val) => App.SHEET_RATE[sheet]
+            ? `<td><label class="price-wrap"><span class="price-cur">฿</span>
+                <input class="rate-inp rm-inp" data-id="${m.id}" data-bo="${bo}" data-field="${field}" type="number" min="0" step="1" value="${val}"></label>${g.unit ? `<em class="rm-unit">${g.unit}</em>` : ''}</td>`
+            : '<td class="muted-note">—</td>';
+        return `<tr>
+            <td class="price-mk"><span class="mk-chip" style="background:${m.color}">${UI.markerInner(m)}</span>${m.label ? `<span class="rm-label">${UI.esc(m.label)}</span>` : ''}</td>
+            <td><input class="rm-inp rm-sym" data-id="${m.id}" data-bo="${bo}" data-field="sym" value="${UI.esc(c.sym)}" placeholder="${UI.esc(m.text || '')}" maxlength="10"></td>
+            <td>${sheetSel('wdSheet', c.wdSheet)}</td>${rateCell('wdRate', c.wdSheet, c.wdRate)}
+            <td>${sheetSel('holSheet', c.holSheet)}</td>${rateCell('holRate', c.holSheet, c.holRate)}</tr>`;
+    },
+
+    boHint() {
+        const codes = 'จำนวน <b>ชั่วโมง</b> ที่เบิกได้ต่อครั้งของเวร Back Office ตั้งที่แท็บ ⚙️ ตั้งค่าเวร (ไม่ตั้ง = อ่านเลขท้ายโค้ด: “4” = 4 ชม. · “บสi3” = 3 ชม.)';
+        if ((App.data.boMarkers || []).length) return `<p class="report-note muted-note">${codes}</p>`;
+        return `<p class="report-note muted-note">ยังไม่มีเครื่องหมาย Back Office — แผ่น 4 (เวรสนับสนุน) และ 5 (on call) จะว่าง<br>${codes}
+            <button id="reportSeedBoBtn" class="btn-secondary" type="button">⚡ สร้างชุดเริ่มต้น 16 ตัว</button></p>`;
+    },
+
+    status(msg, kind) {
+        const el = UI.el('reportStatus');
+        if (el) { el.textContent = msg || ''; el.className = 'publish-status' + (kind ? ' ' + kind : ''); }
+    },
+
+    exportExcel() {
+        const btn = UI.el('reportExportBtn');
+        if (btn) btn.disabled = true;
+        this.status('กำลังสร้างไฟล์…');
+        ReportExcel.download(ReportData.build(this.curPos()))
+            .then(() => this.status('✓ ดาวน์โหลดแล้ว', 'ok'))
+            .catch(err => this.status('ไม่สำเร็จ: ' + err.message, 'err'))
+            .then(() => { if (btn) btn.disabled = false; });
+    },
+
+    bind() {
+        const wrap = UI.el('reportContainer');
+        if (!wrap) return;
+        wrap.addEventListener('click', e => {
+            const tab = e.target.closest('.pricegrp-tab');
+            if (tab) { this.posId = tab.dataset.pos; this.render(); return; }
+            if (e.target.closest('#reportExportBtn')) { this.exportExcel(); return; }
+            if (e.target.closest('#repSetToggle')) { this.toggleSet(); return; }
+            if (e.target.closest('#paperPrintBtn')) { ReportPaper.print(); return; }
+            if (e.target.closest('#reportSeedBoBtn')) {
+                const n = App.seedBoPreset();
+                UI.renderBoMarkerSettings();
+                this.render();
+                alert(n ? `เพิ่มเครื่องหมาย Back Office ${n} ตัวแล้ว\nอย่าลืมกด 💾 บันทึกการตั้งค่า เพื่อซิงก์ขึ้น Google Sheet`
+                    : 'มีเครื่องหมายชุดนี้อยู่แล้ว');
+            }
+        });
+        ReportPaper.bind(wrap);
+        wrap.addEventListener('change', e => {
+            if (e.target.closest('#paperZoom')) { ReportPaper.setZoom(e.target.value); return; }
+            const unit = e.target.closest('#reportUnit');
+            if (unit) { App.data.unit = unit.value.trim(); App.save(); UI.render(); this.render(); return; }
+            const bulk = e.target.closest('.rm-bulk-inp');
+            if (bulk) {
+                App.setGroupRate(this.curPos(), bulk.dataset.key, bulk.dataset.day, bulk.value, (bulk.dataset.ids || '').split(','));
+                this.render();
+                return;
+            }
+            const inp = e.target.closest('.rm-inp');
+            if (!inp) return;
+            App.setReportMark(this.curPos(), inp.dataset.id, inp.dataset.field, inp.value);
+            this.render();
+        });
+    }
+};

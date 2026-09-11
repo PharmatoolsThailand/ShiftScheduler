@@ -48,7 +48,7 @@ const UI = {
         this.renderSplits();
         this.renderHolidayManager();
         this.renderBoMarkerSettings();
-        this.renderPriceZone();
+        ReportUI.render();
     },
 
     // ---- Schedule tab: toggle [ตารางเวร | ลงเวร Back Office] then blocks per position ----
@@ -173,7 +173,7 @@ const UI = {
         const staffId = td.dataset.staff;
         const day = parseInt(td.dataset.day, 10);
         const staff = App.data.staff.find(s => s.id === staffId);
-        if (!staff || staff.inactive) return;
+        if (!staff || (staff.inactive && !App.isStaff())) return;
         if (App.isStaff() && staff.id !== App.session.staffId) return;   // บุคลากรเติมแถวตัวเอง
         this.editing = { staffId, day, posId: staff.pos, cell: td, bo: true };
         this.renderBoPopover();
@@ -185,7 +185,7 @@ const UI = {
         const { staffId, day } = this.editing;
         const arr = App.getBoCell(App.currentKey(), staffId, day);
         const staff = App.data.staff.find(s => s.id === staffId);
-        const markers = App.data.boMarkers || [];
+        const markers = (App.data.boMarkers || []).filter(m => App.boMarkerInPos(m, staff ? staff.pos : ''));
         const full = arr.length >= 2;
         const current = arr.length
             ? arr.map((id, idx) => {
@@ -244,6 +244,14 @@ const UI = {
         this.renderBoPopover();
     },
 
+    // บรรทัดสถานะใต้ชื่อกลุ่ม — บอกตรง ๆ ว่าเจ้าหน้าที่เห็นตารางนี้แล้วหรือยัง
+    posStatus(pos) {
+        const when = this.fmtTime(((App.data.publishedPos && App.data.publishedPos[App.currentKey()]) || {})[pos.id]);
+        if (App.posPublished(pos.id))
+            return `<span class="pos-state ok">✓ เผยแพร่แล้ว${when ? ' · ' + when : ''}</span><span class="pos-state-note">เจ้าหน้าที่เห็นตารางนี้และแลกเวรได้</span>`;
+        return `<span class="pos-state draft">● ฉบับร่าง</span><span class="pos-state-note">ยังไม่เผยแพร่ — เจ้าหน้าที่ยังไม่เห็นตารางนี้</span>`;
+    },
+
     posBlock(pos) {
         const staff = Schedule.staffForPos(pos.id);
         const markers = Schedule.markersForPos(pos.id);
@@ -258,14 +266,20 @@ const UI = {
                         <div class="draft-tabs admin-only" title="สุ่มเปรียบเทียบ 3 ร่างของตำแหน่งนี้ (วันลา+เวรที่ปักหมุด ใช้ร่วมทุกร่าง)">
                             ${[1, 2, 3].map(n => `<button class="draft-tab${App.activeDraftNum(pos.id) === n ? ' active' : ''}" data-pos="${pos.id}" data-draft="${n}" type="button">ร่าง ${n}</button>`).join('')}
                         </div>
-                        <button class="pos-print btn-secondary" data-pos="${pos.id}" type="button">🖨 พิมพ์</button>
-                        <button class="pos-random btn-primary admin-only" data-pos="${pos.id}" type="button">🎲 สุ่ม</button>
-                        <button class="pos-clear btn-danger admin-only" data-pos="${pos.id}" type="button">🗑 ล้าง</button>
+                        <button class="pos-random btn-primary admin-only" data-pos="${pos.id}" type="button">🎲 สุ่มเวร</button>
                         <button class="pos-save btn-secondary admin-only" data-pos="${pos.id}" type="button" title="บันทึกงานขึ้น Google Sheet (ไม่เผยแพร่ให้เจ้าหน้าที่)">💾 บันทึก</button>
-                        <button class="pos-publish admin-only${App.posPublished(pos.id) ? ' is-pub' : ''}" data-pos="${pos.id}" type="button" title="${App.posPublished(pos.id) ? 'เผยแพร่แล้ว ' + this.fmtTime(((App.data.publishedPos && App.data.publishedPos[App.currentKey()]) || {})[pos.id]) + ' — กดเพื่อเผยแพร่ซ้ำ' : 'เผยแพร่กลุ่มนี้ให้เจ้าหน้าที่ดู'}">${App.posPublished(pos.id) ? '✓ เผยแพร่แล้ว' : '🌐 เผยแพร่'}</button>
-                        ${App.posPublished(pos.id) ? `<button class="pos-unpublish btn-danger admin-only" data-pos="${pos.id}" type="button" title="ยกเลิกเผยแพร่ — เจ้าหน้าที่จะไม่เห็นตารางกลุ่มนี้">↩ ยกเลิกเผยแพร่</button>` : ''}
+                        <button class="pos-publish admin-only${App.posPublished(pos.id) ? ' is-pub' : ''}" data-pos="${pos.id}" type="button" title="${App.posPublished(pos.id) ? 'กดเพื่อเผยแพร่ซ้ำ (ทับของเดิม)' : 'เผยแพร่กลุ่มนี้ให้เจ้าหน้าที่ดู'}">${App.posPublished(pos.id) ? '✓ เผยแพร่แล้ว' : '🌐 เผยแพร่'}</button>
+                        <div class="menu-wrap">
+                            <button class="menu-btn pos-menu-btn" type="button" title="เพิ่มเติม">⋯</button>
+                            <div class="menu-pop" hidden>
+                                <button class="menu-item pos-print" data-pos="${pos.id}" type="button">🖨 พิมพ์ตารางนี้</button>
+                                ${App.isAdmin() ? `${App.posPublished(pos.id) ? `<button class="menu-item pos-unpublish" data-pos="${pos.id}" type="button">↩ ยกเลิกเผยแพร่ (เจ้าหน้าที่จะไม่เห็น)</button>` : ''}
+                                <button class="menu-item danger pos-clear" data-pos="${pos.id}" type="button">🗑 ล้างเวรทั้งกลุ่มนี้</button>` : ''}
+                            </div>
+                        </div>
                     </div>
                 </div>
+                <div class="pos-status no-print">${this.posStatus(pos)}</div>
                 <span class="table-hint no-print">คลิกช่อง = เลือกเวร (ใส่ได้ 2) · ดับเบิลคลิกชื่อ = แก้ไข${App.isAdmin() ? ' · คลิกหัววันที่ = เพิ่ม/ลบวันหยุด' : ''} · <span class="hint-wk">เสาร์-อาทิตย์</span> <span class="hint-hol">วันหยุด</span> (ชี้ดูชื่อวันหยุด)</span>
                 ${body}
                 <div class="legend-bar no-print">
@@ -438,7 +452,7 @@ const UI = {
         const staffId = td.dataset.staff;
         const day = parseInt(td.dataset.day, 10);
         const staff = App.data.staff.find(s => s.id === staffId);
-        if (!staff || staff.inactive) return;
+        if (!staff || (staff.inactive && !App.isStaff())) return;   // "ไม่ลงเวร" กันแค่ร่าง admin/ตัวสุ่ม — เจ้าตัวยังแลกเวรได้
         if (App.isStaff() && staff.id !== App.session.staffId) return;   // staff edits own row only
         if (App.isStaff() && !App.posPublished(staff.pos)) return;       // เดือน/กลุ่มที่ยังไม่เผยแพร่ — แก้/แลกไม่ได้
         this.editing = { staffId, day, posId: staff.pos, cell: td };
@@ -755,16 +769,22 @@ const UI = {
             const dowChips = [1, 2, 3, 4, 5, 6, 0].map(d =>
                 `<label class="mk-dow-chip"><input type="checkbox" class="wp-dow" data-dow="${d}"${(w.noNightDows || []).includes(d) ? ' checked' : ''}><span>${Schedule.DOW_NAMES[d]}</span></label>`).join('');
             const allPos = !(w.noNightPos && w.noNightPos.length);
+            const dows = (w.noNightDows || []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+            const sum = dows.length
+                ? `ต้องมาครบ: <b>${dows.map(d => Schedule.DOW_NAMES[d]).join(' ')}</b> · ${allPos ? 'ทุกตำแหน่ง'
+                    : (w.noNightPos || []).map(id => this.esc((App.getPosition(id) || {}).name || '')).join(', ')}`
+                : 'ยังไม่ตั้งวันที่ต้องมาครบ';
             return `<div class="wp-row" data-id="${w.id}">
                 <div class="wp-head">
                     <input class="pos-inp wp-name" value="${this.esc(w.name)}" placeholder="ชื่อสถานที่">
                     <span class="pos-meta">${nStaff} คน</span>
+                    <span class="wp-sum">${sum}</span>
+                    <button class="wp-toggle" type="button" title="วันที่คนสังกัดนี้ต้องมาครบ → การสุ่มจะเลี่ยงลง ด ให้">⚙️ กติกา</button>
                     <button class="del-wp" data-id="${w.id}" title="ลบสถานที่">×</button>
                 </div>
-                <div class="wp-rule">
-                    <span class="wp-dow-label" title="คนสังกัดนี้ (เฉพาะตำแหน่งที่เลือก) ต้องมาครบวันที่เลือก → สุ่มจะเลี่ยงลง ด">ต้องมาครบ (เลี่ยง ด)</span>
-                    <div class="wp-sub"><span class="wp-sub-lbl">ตำแหน่ง${allPos ? ' <em>(ว่าง = ทุกตำแหน่ง)</em>' : ''}:</span>${posChips}</div>
-                    <div class="wp-sub"><span class="wp-sub-lbl">วัน:</span>${dowChips}</div>
+                <div class="wp-rules" hidden>
+                    <div class="wp-sub"><span class="wp-sub-lbl">ตำแหน่งที่บังคับ${allPos ? ' <em>(ไม่ติ๊ก = ทุกตำแหน่ง)</em>' : ''}:</span>${posChips}</div>
+                    <div class="wp-sub"><span class="wp-sub-lbl">วันที่ต้องมาครบ:</span>${dowChips}</div>
                 </div>
             </div>`;
         }).join('');
@@ -811,37 +831,35 @@ const UI = {
     renderMarkerSettings() {
         const tbl = this.el('markerTable');
         if (!tbl) return;
-        const decoOpts = [['', 'ปกติ'], ['circle', 'วงกลม'], ['box', 'กรอบ'], ['underline', 'ขีดเส้นใต้']];
-
-        const sorted = App.data.markers.slice().sort((a, b) =>
-            App.colorIndex(a.color) - App.colorIndex(b.color));
-
+        const kindLabel = k => (App.MARKER_KINDS.find(x => x[0] === k) || ['', '—'])[1];
         const slotOpts = [['', '—'], ['morning', 'เช้า'], ['afternoon', 'บ่าย'], ['night', 'ดึก'], ['day', 'กลางวัน']];
         const varSlotOpts = [['', 'เหมือนวันธรรมดา'], ['morning', 'เช้า'], ['afternoon', 'บ่าย'], ['night', 'ดึก'], ['day', 'กลางวัน']];
-        const mkSel = (opts, field, cur) => opts.map(([v, l]) =>
+        const mkSel = (opts, cur) => opts.map(([v, l]) =>
             `<option value="${v}"${(cur || '') === v ? ' selected' : ''}>${l}</option>`).join('');
 
+        // เรียงตามประเภทสรุปเวร (เช้า → บ่าย → ดึก → SMC → ไม่นับ) แล้วค่อยตามสี — ให้เวรชนิดเดียวกันอยู่ติดกัน
+        const kindRank = m => App.MARKER_KINDS.findIndex(k => k[0] === App.markerKind(m));
+        const sorted = App.data.markers.slice().sort((a, b) =>
+            (kindRank(a) - kindRank(b)) || (App.colorIndex(a.color) - App.colorIndex(b.color)));
+
         const rows = sorted.map(m => {
-            const decoSel = decoOpts.map(([v, l]) => `<option value="${v}"${m.deco === v ? ' selected' : ''}>${l}</option>`).join('');
-            const slotSel = mkSel(slotOpts, 'slot', m.slot);
-            const weSlotSel = mkSel(varSlotOpts, 'weSlot', m.weSlot);
-            const phSlotSel = mkSel(varSlotOpts, 'phSlot', m.phSlot);
             const posChks = App.data.positions.map(p =>
                 `<label class="mk-pos-opt"><input type="checkbox" class="mk-pos-chk" data-pos="${p.id}"${App.markerInPos(m, p.id) ? ' checked' : ''}> ${this.esc(p.name)}</label>`).join('');
-            const colorSel = App.PRESET_COLORS.map(c => `<option value="${c.hex}"${m.color === c.hex ? ' selected' : ''}>${c.name}</option>`).join('');
+            const kindSel = [['', 'อัตโนมัติ (' + kindLabel(App.markerKind({ ...m, kind: '' })) + ')']].concat(App.MARKER_KINDS)
+                .map(([v, l]) => `<option value="${v}"${(m.kind || '') === v ? ' selected' : ''}>${l}</option>`).join('');
             const dowChips = [1, 2, 3, 4, 5, 6, 0].map(d =>
                 `<label class="mk-dow-chip"><input type="checkbox" class="mk-dow" data-dow="${d}"${(m.reqDows || []).includes(d) ? ' checked' : ''}><span>${Schedule.DOW_NAMES[d]}</span></label>`).join('');
             return `<tr data-id="${m.id}">
-                <td class="mk-prev" style="background:${m.color}">${this.markerInner(m)}</td>
-                <td><input class="mk-inp" data-field="text" value="${this.esc(m.text)}" placeholder="ช, บ..."></td>
-                <td><select class="mk-inp" data-field="deco">${decoSel}</select></td>
-                <td><input class="mk-inp mk-label" data-field="label" value="${this.esc(m.label || '')}" placeholder="ใส่ความหมาย..."></td>
+                <td class="mk-prev" style="background:${m.color}">
+                    <span class="mk-prev-chip">${this.markerInner(m)}</span>
+                    ${m.label ? `<span class="mk-prev-label">${this.esc(m.label)}</span>` : ''}
+                </td>
                 <td class="mk-pos">${posChks}</td>
-                <td><select class="mk-inp mk-color" data-field="color" style="background:${m.color}">${colorSel}</select></td>
+                <td><select class="mk-inp mk-kind" data-field="kind">${kindSel}</select></td>
                 <td class="mk-type">
-                    <label class="mk-slot-row"><span>ธรรมดา</span><select class="mk-inp" data-field="slot">${slotSel}</select></label>
-                    <label class="mk-slot-row"><span>เสาร์ อาทิตย์</span><select class="mk-inp" data-field="weSlot">${weSlotSel}</select></label>
-                    <label class="mk-slot-row"><span>หยุดราชการ</span><select class="mk-inp" data-field="phSlot">${phSlotSel}</select></label>
+                    <label class="mk-slot-row"><span>ธรรมดา</span><select class="mk-inp" data-field="slot">${mkSel(slotOpts, m.slot)}</select></label>
+                    <label class="mk-slot-row"><span>เสาร์ อาทิตย์</span><select class="mk-inp" data-field="weSlot">${mkSel(varSlotOpts, m.weSlot)}</select></label>
+                    <label class="mk-slot-row"><span>หยุดราชการ</span><select class="mk-inp" data-field="phSlot">${mkSel(varSlotOpts, m.phSlot)}</select></label>
                 </td>
                 <td class="mk-center"><input type="checkbox" class="mk-inp" data-field="work"${m.work ? ' checked' : ''}></td>
                 <td class="mk-center"><input type="checkbox" class="mk-inp" data-field="light"${m.light ? ' checked' : ''}></td>
@@ -855,11 +873,20 @@ const UI = {
                     <div class="mk-dow-row">${dowChips}</div>
                 </td>
                 <td class="mk-center"><input type="checkbox" class="mk-random"${m.noRandom ? '' : ' checked'}></td>
+                <td class="mk-center"><button class="mk-gear" data-id="${m.id}" type="button" title="แก้ข้อความ / แบบ / ความหมาย / สี">⚙️</button></td>
                 <td class="mk-center"><button class="del-marker" data-id="${m.id}" title="ลบ">×</button></td>
             </tr>`;
         }).join('');
         tbl.innerHTML = `<thead><tr>
-            <th>ตัวอย่าง</th><th>ข้อความ</th><th>แบบ</th><th>ความหมาย</th><th>ตำแหน่งที่ใช้</th><th>สี</th><th title="ช่วงเวลาเวร (วันธรรมดา/วันหยุด) — ใช้กับกติกา X/ด + การจับคู่สุ่ม · กลางวัน = ครองช่วงกลางวัน">ช่วงเวลา</th><th title="นับเป็นวันทำงาน">นับงาน</th><th title="เวรครึ่งวัน/เบา (เช่น smc) — กติกาพักเสาร์-อาทิตย์: ถ้าทำเวรเต็มวันวันหนึ่ง อีกวันต้อง off (เวรเบาไม่นับเต็มวัน)">ครึ่งวัน</th><th title="จำกัดจำนวนครั้ง/เดือน/คน (ว่าง = ไม่จำกัด) — เช่น บางเวรไม่เกิน 1 ครั้ง/เดือน">จำกัด/เดือน</th><th title="เวรที่ต้องมีในแต่ละวัน — ธรรมดา/ส-อา/ราชการ · ราชการ = วันหยุดราชการเท่านั้น · เลือกวัน = จำกัดเฉพาะวันนั้น">บังคับให้มี</th><th title="ติ๊ก = สุ่มให้อัตโนมัติ · ไม่ติ๊ก = ไม่สุ่ม (ยังนับเป็นเวรบังคับ เตือนถ้าขาด — เติมเอง)">สุ่ม</th><th></th>
+            <th>เครื่องหมาย</th><th>ใช้กับกลุ่มงาน</th>
+            <th title="ประเภทเวรสำหรับสรุปเงิน — บอกระบบว่าเวรนี้คือเวรอะไร (ลงแผ่นไหน · ใช้อัตราไหน) · ตั้งอัตราที่แท็บ 📊 สรุปเวร">ประเภท (สรุปเวร)</th>
+            <th title="ช่วงเวลาเวร (วันธรรมดา/วันหยุด) — ใช้กับกติกา X/ด + การจับคู่สุ่ม · กลางวัน = ครองช่วงกลางวัน">ช่วงเวลา</th>
+            <th title="นับเป็นวันทำงาน">นับงาน</th>
+            <th title="เวรครึ่งวัน/เบา (เช่น smc) — กติกาพักเสาร์-อาทิตย์ไม่นับเป็นเวรเต็มวัน">ครึ่งวัน</th>
+            <th title="จำกัดจำนวนครั้ง/เดือน/คน (ว่าง = ไม่จำกัด)">จำกัด/เดือน</th>
+            <th title="เวรที่ต้องมีในแต่ละวัน — ธรรมดา/ส-อา/ราชการ · เลือกวัน = จำกัดเฉพาะวันนั้น">บังคับให้มี</th>
+            <th title="ติ๊ก = สุ่มให้อัตโนมัติ · ไม่ติ๊ก = ไม่สุ่ม (ยังเตือนถ้าขาด — เติมเอง)">สุ่ม</th>
+            <th title="แก้ข้อความ / แบบ / ความหมาย / สี">แก้ไข</th><th></th>
         </tr></thead><tbody>${rows}</tbody>`;
     },
 
@@ -918,20 +945,22 @@ const UI = {
             tbl.innerHTML = '<tbody><tr><td class="muted-note" style="padding:14px">ยังไม่มีคนลาเดือนนี้ — เลือกชื่อด้านบนแล้วกด “เพิ่มคนลา”</td></tr></tbody>';
             return;
         }
-        const head = `<thead><tr><th class="num-col">ลำดับ</th><th>ชื่อ</th><th>วันที่ลา</th><th class="act-col"></th></tr></thead>`;
+        const head = `<thead><tr><th class="lv-prio">ลำดับ</th><th class="lv-name">ชื่อ</th><th>วันที่ลา</th><th class="lv-act">จัดการ</th></tr></thead>`;
         const rows = order.map((sid, i) => {
             const s = App.data.staff.find(x => x.id === sid); if (!s) return '';
-            const chips = App.getLeave(ymKey, sid).slice().sort((a, b) => a - b).map(d => `<span class="leave-chip">${d}</span>`).join(' ');
+            const days = App.getLeave(ymKey, sid).slice().sort((a, b) => a - b);
+            const chips = days.map(d => `<span class="leave-chip">${d}</span>`).join('');
             return `<tr data-id="${sid}">
-                <td class="num-col leave-prio"><b>${i + 1}</b>
+                <td class="lv-prio"><span class="lv-num">${i + 1}</span>
                     <button class="leave-move" data-dir="-1" title="เลื่อนขึ้น"${i === 0 ? ' disabled' : ''}>▲</button>
                     <button class="leave-move" data-dir="1" title="เลื่อนลง"${i === order.length - 1 ? ' disabled' : ''}>▼</button>
                 </td>
-                <td>${this.esc(s.name)}</td>
-                <td class="leave-days-cell">${chips || '<span class="muted-note">—</span>'}</td>
-                <td class="act-col">
-                    <button class="leave-edit btn-secondary" data-id="${sid}">แก้วัน</button>
-                    <button class="leave-clear" data-id="${sid}" title="ลบออกจากรายการลา">×</button>
+                <td class="lv-name">${this.esc(s.name)}</td>
+                <td><div class="leave-days-cell">${chips || '<span class="muted-note">ยังไม่ได้เลือกวัน</span>'}
+                    ${days.length ? `<span class="lv-count">${days.length} วัน</span>` : ''}</div></td>
+                <td class="lv-act">
+                    <button class="leave-edit btn-secondary" data-id="${sid}">📅 เลือกวัน</button>
+                    <button class="leave-clear" data-id="${sid}" title="เอาออกจากรายการลา">×</button>
                 </td>
             </tr>`;
         }).join('');
@@ -1124,54 +1153,24 @@ const UI = {
             wrap.innerHTML = '<span class="muted-note">ยังไม่มีเครื่องหมาย back office — กด “+ เพิ่มเครื่องหมาย” แล้วกำหนดข้อความ/สี/ความหมายเอง</span>';
             return;
         }
+        const kindLbl = k => (App.BO_KINDS.find(x => x[0] === k) || ['', '—'])[1];
         wrap.innerHTML = ms.map(m => {
             const colorSel = App.PRESET_COLORS.map(c => `<option value="${c.hex}"${m.color === c.hex ? ' selected' : ''}>${c.name}</option>`).join('');
+            const kindSel = [['', 'อัตโนมัติ (' + kindLbl(App.boMarkerKind({ ...m, kind: '' })) + ')']].concat(App.BO_KINDS)
+                .map(([v, l]) => `<option value="${v}"${(m.kind || '') === v ? ' selected' : ''}>${l}</option>`).join('');
+            const posChks = App.data.positions.map(p =>
+                `<label class="mk-pos-opt"><input type="checkbox" class="bomk-pos-chk" data-pos="${p.id}"${App.boMarkerInPos(m, p.id) ? ' checked' : ''}> ${this.esc(p.name)}</label>`).join('');
             return `<div class="bomk-row" data-id="${m.id}">
                 <span class="mk-chip" style="background:${m.color}">${this.esc(m.text) || '·'}</span>
                 <input class="bomk-inp" data-field="text" value="${this.esc(m.text)}" placeholder="โค้ด เช่น BO, ผลิต">
                 <input class="bomk-inp bomk-label" data-field="label" value="${this.esc(m.label || '')}" placeholder="ความหมาย (ไม่บังคับ)">
+                <select class="bomk-inp bomk-kind" data-field="kind" title="ประเภทเวรสำหรับสรุปเงิน (แผ่น 4/5)">${kindSel}</select>
+                <input class="bomk-inp bomk-hours" data-field="hours" type="number" min="0" step="0.5" value="${(m.hours === 0 || m.hours) ? m.hours : ''}" placeholder="${App.boMarkerHours(m) || 'ชม.'}" title="ชั่วโมงที่เบิกได้ต่อ 1 ครั้ง (ว่าง = อ่านเลขท้ายโค้ด)">
                 <select class="bomk-inp mk-color" data-field="color" style="background:${m.color}">${colorSel}</select>
+                <span class="bomk-pos" title="ใช้กับกลุ่มงานไหน">${posChks}</span>
                 <button class="bomk-del btn-danger" data-id="${m.id}" title="ลบ">×</button>
             </div>`;
         }).join('');
-    },
-
-    // ---- ราคาค่าเวร แยกตามกลุ่มงาน (แท็บ) + ชนิดวัน (ธรรมดา/เสาร์-อาทิตย์/หยุดราชการ) · เตรียมสรุปเวร ----
-    PRICE_CATS: [['weekday', 'ธรรมดา'], ['weekend', 'เสาร์-อาทิตย์'], ['pubhol', 'หยุดราชการ']],
-    priceGroup: null,
-    rateVal(prices, posId, cat) { const v = prices && prices[posId] && prices[posId][cat]; return (v === 0 || v) ? v : ''; },
-
-    renderPriceZone() {
-        const wrap = this.el('priceZone');
-        if (!wrap) return;
-        const positions = App.data.positions || [];
-        if (!positions.length) { wrap.innerHTML = '<span class="muted-note">ยังไม่มีกลุ่มงาน — เพิ่มที่ “🏷️ ตำแหน่ง” ด้านบน</span>'; return; }
-        if (!this.priceGroup || !positions.find(p => p.id === this.priceGroup)) this.priceGroup = positions[0].id;
-        const posId = this.priceGroup;
-        const tabs = positions.map(p => `<button class="pricegrp-tab${p.id === posId ? ' active' : ''}" data-pos="${p.id}" type="button">${this.esc(p.name)}</button>`).join('');
-        const head = `<tr><th class="price-mk-col">เครื่องหมาย</th>${this.PRICE_CATS.map(c => `<th>${c[1]}</th>`).join('')}</tr>`;
-        const bo = App.data.boMarkers || [];
-        const boRows = bo.length ? bo.map(m => this.priceRow('bo', m, posId)).join('')
-            : `<tr><td colspan="4" class="muted-note">ยังไม่มีเครื่องหมาย back office (เพิ่มด้านบน)</td></tr>`;
-        const mk = Schedule.markersForPos(posId);
-        const mkRows = mk.length ? mk.map(m => this.priceRow('mk', m, posId)).join('')
-            : `<tr><td colspan="4" class="muted-note">กลุ่มนี้ยังไม่มีเครื่องหมายเวร</td></tr>`;
-        wrap.innerHTML = `
-            <div class="pricegrp-tabs">${tabs}</div>
-            <div class="price-sub-title">🗂️ เวร Back Office</div>
-            <div class="table-scroll"><table class="price-table">${head}${boRows}</table></div>
-            <div class="price-sub-title">💰 เวรปกติ (จากการสุ่ม)</div>
-            <div class="table-scroll"><table class="price-table">${head}${mkRows}</table></div>`;
-    },
-
-    priceRow(kind, m, posId) {
-        const inner = kind === 'bo' ? (this.esc(m.text) || '·') : this.markerInner(m);
-        const name = m.label ? `<span class="price-name">${this.esc(m.label)}</span>` : '';
-        const chip = `<span class="mk-chip" style="background:${m.color}">${inner}</span>${name}`;
-        const cells = this.PRICE_CATS.map(c =>
-            `<td><label class="price-wrap"><span class="price-cur">฿</span><input class="rate-inp" data-kind="${kind}" data-id="${m.id}" data-cat="${c[0]}" type="number" min="0" step="1" value="${this.rateVal(m.prices, posId, c[0])}" placeholder="0"></label></td>`
-        ).join('');
-        return `<tr data-id="${m.id}"><td class="price-mk">${chip}</td>${cells}</tr>`;
     },
 
     esc(s) {

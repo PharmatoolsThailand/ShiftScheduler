@@ -69,8 +69,11 @@
             document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === tab));
             if (tab === 'schedule') UI.renderScheduleTab();
             if (tab === 'leave') UI.renderLeaveTab();
+            if (tab === 'report') ReportUI.render();
         });
     });
+    ReportUI.bind();
+    Settings.init();
 
     // --- General controls ---
     function applyMonth() { App.data.activeDraft = {}; App.save(); UI.render(); }
@@ -205,7 +208,7 @@
         if (e.target.closest('.cp-close')) { UI.closePopover(); return; }
     });
     document.addEventListener('click', () => UI.closePopover());
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') { UI.closePopover(); UI.closeHolidayModal(); UI.closeLeaveModal(); UI.closeCapModal(); UI.closeRandomModal(); } });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { UI.closePopover(); UI.closeHolidayModal(); UI.closeLeaveModal(); UI.closeCapModal(); UI.closeRandomModal(); Settings.close(); } });
 
     // --- Leave popup ---
     UI.el('leaveDays').addEventListener('click', e => {
@@ -438,15 +441,10 @@
         if (field === 'maxPerMonth') { const v = parseInt(inp.value, 10); val = (v > 0) ? v : 0; }
         App.updateMarker(id, { [field]: val });
 
-        const m = App.getMarker(id);
-        const prev = row.querySelector('.mk-prev');
-        prev.style.background = m.color;
-        prev.innerHTML = UI.markerInner(m);
-        if (field === 'color') inp.style.background = val;
-
         UI.renderScheduleTab();
         UI.renderPositionsManager();
-        if (field === 'color') UI.renderMarkerSettings();
+        ReportUI.render();
+        if (field === 'kind') UI.renderMarkerSettings();   // ป้าย "อัตโนมัติ (…)" ของแถวอื่นอาจเปลี่ยนตาม
     }
     markerTable.addEventListener('input', onMarkerEdit);
     markerTable.addEventListener('change', onMarkerEdit);
@@ -466,14 +464,6 @@
         const inp = document.querySelector(`#markerTable tr[data-id="${id}"] .mk-inp[data-field="text"]`);
         if (inp) inp.focus();
     });
-    UI.el('resetMarkerBtn').addEventListener('click', () => {
-        if (confirm('คืนค่าเครื่องหมายเริ่มต้น 16 ตัว (ใช้ร่วมทุกตำแหน่ง)? เครื่องหมายที่เพิ่ม/แก้เองจะหาย')) {
-            App.seedMarkers();
-            App.save();
-            UI.render();
-        }
-    });
-
     // --- Custom holidays ---
     UI.el('addHolidayBtn').addEventListener('click', () => {
         const ok = App.addHoliday(UI.el('holYear').value, UI.el('holMonth').value, UI.el('holDay').value, UI.el('holName').value);
@@ -493,18 +483,26 @@
 
     // --- Back office marker settings ---
     const boList = UI.el('boMarkerList');
-    const parsePrice = v => v === '' ? '' : (Number(v) >= 0 ? Number(v) : 0);
     function onBoMarkerEdit(e) {
+        const posChk = e.target.closest('.bomk-pos-chk');
+        if (posChk) {
+            App.toggleBoMarkerPosition(posChk.closest('.bomk-row').dataset.id, posChk.dataset.pos, posChk.checked);
+            UI.renderScheduleTab();
+            ReportUI.render();
+            return;
+        }
         const inp = e.target.closest('.bomk-inp');
         if (!inp) return;
         const row = inp.closest('.bomk-row');
         const id = row.dataset.id, field = inp.dataset.field;
-        App.updateBoMarker(id, { [field]: inp.value });
+        const val = field === 'hours' ? (inp.value === '' ? undefined : Math.max(0, Number(inp.value))) : inp.value;
+        App.updateBoMarker(id, { [field]: val });
         const chip = row.querySelector('.mk-chip');
         const m = App.getBoMarker(id);
         if (chip && m) { chip.style.background = m.color; chip.textContent = m.text || '·'; }
         if (field === 'color') { inp.style.background = inp.value; UI.renderScheduleTab(); }
         if (field === 'text') UI.renderScheduleTab();
+        if (field === 'kind' || field === 'hours' || field === 'text') ReportUI.render();
     }
     boList.addEventListener('input', onBoMarkerEdit);
     boList.addEventListener('change', onBoMarkerEdit);
@@ -523,19 +521,5 @@
         UI.renderBoMarkerSettings();
         const inp = document.querySelector(`#boMarkerList .bomk-row[data-id="${id}"] .bomk-inp[data-field="text"]`);
         if (inp) inp.focus();
-    });
-
-    // --- ราคาค่าเวร (แยกกลุ่มงาน + ชนิดวัน) ---
-    const priceZone = UI.el('priceZone');
-    priceZone.addEventListener('input', e => {
-        const inp = e.target.closest('.rate-inp');
-        if (!inp) return;
-        const val = parsePrice(inp.value);
-        if (inp.dataset.kind === 'bo') App.setBoMarkerRate(inp.dataset.id, UI.priceGroup, inp.dataset.cat, val);
-        else App.setMarkerRate(inp.dataset.id, UI.priceGroup, inp.dataset.cat, val);
-    });
-    priceZone.addEventListener('click', e => {
-        const tab = e.target.closest('.pricegrp-tab');
-        if (tab) { UI.priceGroup = tab.dataset.pos; UI.renderPriceZone(); }
     });
 })();

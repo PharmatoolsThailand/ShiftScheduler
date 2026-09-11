@@ -30,6 +30,7 @@ const Auth = {
                 });
                 const json = await res.json().catch(() => null);
                 if (json && json.ok) return json;
+                if (json && json.code) return json;   // server ปฏิเสธโดยเจตนา (เช่น ตารางเผยแพร่ใหม่แล้ว) — ยิงซ้ำก็ไม่ผ่าน
                 lastErr = (json && json.error) || ('HTTP ' + res.status);
             } catch (e) { lastErr = e.message; }
             if (i < tries - 1) await this._delay(500 * (i + 1) + Math.random() * 300);   // backoff + jitter
@@ -111,7 +112,7 @@ const Auth = {
         const src = this.gateData();
         const nameSel = UI.el('loginName');
         const pos = UI.el('loginPos').value;
-        const staff = (src.staff || []).filter(s => s.pos === pos && !s.inactive);
+        const staff = (src.staff || []).filter(s => s.pos === pos);   // คน "ไม่ลงเวร" ยังเข้าระบบมาแลกเวรได้ (ธงนี้มีผลแค่ตัวสุ่ม)
         nameSel.innerHTML = staff.length
             ? staff.map(s => `<option value="${s.id}">${UI.esc(s.name)}</option>`).join('')
             : '<option value="">— ไม่มีรายชื่อในตำแหน่งนี้ —</option>';
@@ -250,6 +251,13 @@ const Auth = {
     async saveMySwap() {
         if (!App.isStaff() || !App.session.staffId) return;
         if (!this.validUrl()) { alert('ยังไม่ได้ตั้งค่าลิงก์ Google Sheet'); return; }
+        // กลุ่มยังไม่เผยแพร่ = ตารางว่าง → ถ้าบันทึกจะได้แถว SWAPS ว่างที่ทับตารางเผยแพร่ภายหลังจนเวรหายทั้งเดือน
+        const me = App.currentStaff();
+        if (!me || !App.posPublished(me.pos)) { UI.setSwapStatus('เดือนนี้ยังไม่เผยแพร่ — ยังบันทึกการแลกไม่ได้', 'err'); return; }
+        const ym = App.currentKey();
+        const mine = (App.data.staffBoard[ym] || {})[me.id] || {};
+        const pub = ((App.data.publishedSchedules || {})[ym] || {})[me.id] || {};
+        if (!Object.keys(mine).length && Object.keys(pub).length) { UI.setSwapStatus('ต้องเหลือเวรอย่างน้อย 1 ช่อง — ถ้าจะยกเวรทั้งเดือนให้แจ้ง Admin', 'err'); return; }
         UI.setSwapStatus('กำลังบันทึก...', '');
         await this.pushSwap(App.session.staffId);
     },
@@ -258,9 +266,11 @@ const Auth = {
         const ym = App.currentKey();
         const cells = (App.data.staffBoard && App.data.staffBoard[ym] && App.data.staffBoard[ym][staffId]) || {};
         const st = App.data.staff.find(s => s.id === staffId);
-        const json = await this.postJson({ action: 'swap', ym, staffId, cells, byName: st ? st.name : '' });
+        // เวลาเผยแพร่ของตารางที่แลกอยู่ — server เทียบกับรอบล่าสุด กันตารางเก่าทับตารางที่เผยแพร่ใหม่
+        const pubAt = String(((App.data.publishedPos || {})[ym] || {})[st && st.pos] || '');
+        const json = await this.postJson({ action: 'swap', ym, staffId, cells, byName: st ? st.name : '', pubAt });
         if (json.ok) { this._unsavedSwap = false; UI.setSwapStatus('บันทึกการแลกเวรแล้ว ✓', 'ok'); }
-        else UI.setSwapStatus('บันทึกไม่สำเร็จ: ' + json.error + ' — กดบันทึกอีกครั้ง', 'err');
+        else UI.setSwapStatus('บันทึกไม่สำเร็จ: ' + json.error + (json.code ? '' : ' — กดบันทึกอีกครั้ง'), 'err');
     },
 
     // ---- refresh: pull the latest published state into App.data ----
