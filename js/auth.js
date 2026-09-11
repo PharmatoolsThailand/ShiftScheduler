@@ -254,14 +254,10 @@ const Auth = {
         // กลุ่มยังไม่เผยแพร่ = ตารางว่าง → ถ้าบันทึกจะได้แถว SWAPS ว่างที่ทับตารางเผยแพร่ภายหลังจนเวรหายทั้งเดือน
         const me = App.currentStaff();
         if (!me || !App.posPublished(me.pos)) { UI.setSwapStatus('เดือนนี้ยังไม่เผยแพร่ — ยังบันทึกการแลกไม่ได้', 'err'); return; }
-        const ym = App.currentKey();
-        const mine = (App.data.staffBoard[ym] || {})[me.id] || {};
-        const pub = ((App.data.publishedSchedules || {})[ym] || {})[me.id] || {};
-        if (!Object.keys(mine).length && Object.keys(pub).length) { UI.setSwapStatus('ต้องเหลือเวรอย่างน้อย 1 ช่อง — ถ้าจะยกเวรทั้งเดือนให้แจ้ง Admin', 'err'); return; }
         UI.setSwapStatus('กำลังบันทึก...', '');
         await this.pushSwap(App.session.staffId);
     },
-    async pushSwap(staffId) {
+    async pushSwap(staffId, retried) {
         if (!this.validUrl()) return;
         const ym = App.currentKey();
         const cells = (App.data.staffBoard && App.data.staffBoard[ym] && App.data.staffBoard[ym][staffId]) || {};
@@ -269,8 +265,26 @@ const Auth = {
         // เวลาเผยแพร่ของตารางที่แลกอยู่ — server เทียบกับรอบล่าสุด กันตารางเก่าทับตารางที่เผยแพร่ใหม่
         const pubAt = String(((App.data.publishedPos || {})[ym] || {})[st && st.pos] || '');
         const json = await this.postJson({ action: 'swap', ym, staffId, cells, byName: st ? st.name : '', pubAt });
+        if (json.code === 'stale' && !retried) {
+            const r = await this._rebaseSwap(staffId, ym, cells);
+            if (r === 'same') return this.pushSwap(staffId, true);
+            if (r === 'changed') { this._unsavedSwap = false; UI.setSwapStatus('Admin เผยแพร่ตารางของคุณใหม่ (มีเวรเปลี่ยน) — โหลดตารางใหม่ให้แล้ว กรุณาแลกเวรอีกครั้ง', 'err'); return; }
+        }
         if (json.ok) { this._unsavedSwap = false; UI.setSwapStatus('บันทึกการแลกเวรแล้ว ✓', 'ok'); }
         else UI.setSwapStatus('บันทึกไม่สำเร็จ: ' + json.error + (json.code ? '' : ' — กดบันทึกอีกครั้ง'), 'err');
+    },
+    // admin เผยแพร่ซ้ำระหว่างที่ staff เปิดหน้าค้าง: ดึงล่าสุด · ตารางเผยแพร่ของคนนี้ไม่เปลี่ยน → การแลกที่ทำไว้ยังใช้ได้ วางกลับให้ ('same')
+    // เปลี่ยน → โหลดตารางใหม่ทิ้งการแลกเดิม ('changed') · ดึงไม่ได้ → '' (แสดงข้อความ server ตามเดิม)
+    async _rebaseSwap(staffId, ym, cells) {
+        let data;
+        try { data = await this.fetchPublished(); } catch (e) { return ''; }
+        if (!data) return '';
+        const pubOf = d => JSON.stringify(((d.publishedSchedules || {})[ym] || {})[staffId] || {});
+        const same = pubOf(App.data) === pubOf(data);
+        App.loadFrom(data);
+        if (same) { (App.data.staffBoard[ym] || (App.data.staffBoard[ym] = {}))[staffId] = cells; App.save(); }
+        UI.render();
+        return same ? 'same' : 'changed';
     },
 
     // ---- refresh: pull the latest published state into App.data ----

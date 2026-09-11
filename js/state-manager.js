@@ -1044,7 +1044,7 @@ const App = {
             const store = board[ym] = board[ym] || {};
             Object.keys(ov[ym]).forEach(sid => {
                 const cells = ov[ym][sid];
-                if (cells && Object.keys(cells).length) store[sid] = cells;   // overlay ว่าง = ไม่มีการแลก ห้ามลบเวรที่เผยแพร่
+                if (cells && Object.keys(cells).length) store[sid] = cells; else delete store[sid];   // ว่าง = ขายเวรออกหมดเดือน
             });
         });
         this.data.swapOverlay = null;
