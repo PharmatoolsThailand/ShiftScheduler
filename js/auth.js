@@ -23,7 +23,8 @@ const Auth = {
     // ไม่ใช่ JSON — ต้องจับเองไม่งั้นแอปจะคิดว่าสำเร็จแล้วไปพังตอนแปลงข้อมูล
     GET_TIMEOUT: 20000,
     POST_TIMEOUT: 45000,
-    HEDGE_MS: 5000,           // เส้นแรกเงียบเกินเท่านี้ = ยิงเส้นสำรองแข่ง (ปกติ Google ตอบใน 3-5 วิ)
+    HEDGE_MS: 2500,           // เส้นแรกเงียบเกินเท่านี้ = ยิงเส้นสำรองแข่ง (วัดจริงหลังใส่แคช: ปกติ 1.2-1.5 วิ)
+    HEDGE_MAX: 3,             // ยิงแข่งได้ถึงเท่านี้เส้น แล้วยิงเพิ่มทุก HEDGE_MS จนกว่าจะมีเส้นใดตอบ
     _isHtml(text) { return !text || (text.charAt(0) !== '{' && text.charAt(0) !== '['); },
     // ยิงแบบมีเพดานเวลา — Google ค้างทีเป็นนาที ตัดจบแล้วยิงใหม่เร็วกว่ารอ
     async _fetchTimed(url, opt, ms) {
@@ -195,7 +196,7 @@ const Auth = {
     // (อ่านอย่างเดียว ยิงซ้ำไม่กระทบข้อมูล · ใช้กับการบันทึกไม่ได้)
     _raceGet(url, fresh) {
         return new Promise((resolve, reject) => {
-            let done = false, pending = 0, timer = null;
+            let done = false, pending = 0, lines = 0, timer = null;
             const finish = (ok, v) => {
                 if (done) return;
                 done = true;
@@ -203,18 +204,18 @@ const Auth = {
                 ok ? resolve(v) : reject(v);
             };
             const launch = () => {
-                pending++;
+                pending++; lines++;
                 this._getOnce(url, fresh).then(
                     d => finish(true, d),
                     e => { pending--; if (!pending) finish(false, e); }
                 );
+                if (lines < this.HEDGE_MAX) timer = setTimeout(() => { if (!done) hedge(); }, this.HEDGE_MS);
+            };
+            const hedge = () => {
+                this.setRefreshStatus(`Google ตอบช้า — ยิงเส้นสำรองแข่ง (${lines + 1})...`, '');
+                launch();
             };
             launch();
-            timer = setTimeout(() => {
-                if (done) return;
-                this.setRefreshStatus('Google ตอบช้า — ยิงเส้นสำรองแข่ง...', '');
-                launch();
-            }, this.HEDGE_MS);
         });
     },
 

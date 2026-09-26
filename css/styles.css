@@ -281,6 +281,14 @@ input.mk-inp[type="checkbox"] { width: auto; transform: scale(1.2); cursor: poin
 .cp-close:hover { background: var(--primary-hover); }
 
 .table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+/* ตารางเวรยาวลงไปตามหน้าเว็บ ไม่มีแถบเลื่อนซ้อนในกรอบ (overflow-y:hidden กันแถบแนวตั้ง แนวนอนยังเลื่อนได้) */
+.pos-block .table-scroll { overflow-x: auto; overflow-y: hidden; }
+/* จอกว้างพอ: เลิกทำกรอบให้เป็นพื้นที่เลื่อน → หัวคอลัมน์วันที่เกาะใต้แถบเมนูของหน้าเว็บแทน
+   (ต้องไม่เป็น scroll container ไม่งั้น sticky จะเกาะกรอบที่ไม่เลื่อน = ไม่ทำงาน) */
+@media (min-width: 1100px) {
+    .pos-block .table-scroll { overflow: visible; }
+    .pos-block .schedule-table thead th { top: var(--appbar-h, 0px); }
+}
 
 .schedule-table { border-collapse: collapse; width: 100%; font-size: 14px; table-layout: fixed; }
 .schedule-table th, .schedule-table td { border: 1px solid var(--border); text-align: center; }
@@ -831,7 +839,9 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
     font-weight: 700;
     font-display: swap;
 }
-.paper-box { position: relative; max-height: 78vh; overflow: auto; padding: 12px; background: #e9edf2; border: 1px solid var(--border); border-radius: var(--radius); }
+/* ไม่จำกัดความสูง → กระดาษ 5 แผ่นไหลลงไปตามหน้าเว็บ ไม่มีแถบเลื่อนซ้อนในกล่อง
+   (overflow:auto คงไว้เพื่อรองรับตอนซูมเกิน 100% ที่กระดาษกว้างกว่ากล่อง — แนวตั้งไม่มีแถบเพราะกล่องสูงตามเนื้อหา) */
+.paper-box { position: relative; overflow: auto; padding: 12px; background: #e9edf2; border: 1px solid var(--border); border-radius: var(--radius); }
 .ppr-wrap { width: 297mm; margin: 0 auto 16px; }
 .ppr-tag { margin: 0 0 4px 2px; font-size: 12px; color: var(--text-muted); }
 .paper {
@@ -915,6 +925,7 @@ body:not(.printing-paper) .ppr-lb:hover { background: #fffbeb; box-shadow: 0 0 0
     .pos-block.print-solo { page-break-after: auto; break-after: auto; }
     .pos-head { margin: 0 0 3px; }
     .table-scroll { overflow: visible; border: none; }
+    .pos-block .table-scroll { max-height: none; overflow: visible; }
     /* table stretches to both edges; fixed layout distributes columns evenly */
     .schedule-table { width: 100%; font-size: 11px; table-layout: fixed; }
     .schedule-table thead th { position: static; padding: 2px 1px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

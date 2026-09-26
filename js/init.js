@@ -33,6 +33,8 @@
     UI.el('loginPos').addEventListener('change', () => { Auth.gatePick.pos = UI.el('loginPos').value; Auth.fillGateNames(); });
     UI.el('loginName').addEventListener('change', () => { Auth.gatePick.name = UI.el('loginName').value; });
     if (App.isReport()) App.logout();   // session ของหน้าสรุปเวร (report.html) ใช้กับหน้านี้ไม่ได้
+    UI.syncAppBarHeight();
+    window.addEventListener('resize', () => UI.syncAppBarHeight());
     UI.el('logoutBtn').addEventListener('click', () => Auth.logout());
     UI.el('refreshBtn').addEventListener('click', () => Auth.refresh());
     UI.el('saveSettingsBtn').addEventListener('click', () => Auth.pushSave());

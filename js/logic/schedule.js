@@ -93,16 +93,23 @@ const Schedule = {
         const cat = this.dayCategory(year, month, day);
         const dow = this.dayOfWeek(year, month, day);
         const ymKey = App.ymKey(year, month);
+        // เวรแชร์นับเฉพาะ "กลุ่มที่อยู่ในวงแชร์" — กลุ่มอื่นที่ใช้เครื่องหมายเดียวกันถือเป็นเวรของตัวเองตามปกติ
+        const shareOf = m => {
+            const sp = App.splitForMarker(m.id);
+            return (sp && (sp.posFirst === posId || sp.posSecond === posId)) ? sp : null;
+        };
         const required = this.markersForPos(posId).filter(m => {
             if (!this.markerRequiredOn(m, cat, dow)) return false;
-            const sp = App.splitForMarker(m.id);       // shared shift → required only on this pos's half
-            return !sp || App.splitPosFor(sp, ymKey, day) === posId;
+            const sp = shareOf(m);
+            if (!sp) return true;                      // ไม่ได้แชร์กับกลุ่มนี้ = เวรปกติของกลุ่มนี้
+            if (App.splitFree(sp)) return true;        // แชร์อิสระ → ทั้ง 2 กลุ่มช่วยกันดูว่าครบไหม
+            return App.splitPosFor(sp, ymKey, day) === posId;   // แบ่งครึ่งเดือน → เตือนเฉพาะกลุ่มที่รับผิดชอบครึ่งนั้น
         });
         if (!required.length) return null;
         // มีเวรนี้ไหม (เทียบด้วย id — deco ต่างกันคือคนละเวร) · เวรแชร์ครึ่งเดือน (split) นับว่ามี ถ้าคนใน
         // "ตำแหน่งใดก็ได้ที่แชร์เวรกัน" ลงไว้ — หลังเผยแพร่ 2 กลุ่มแลกเวรข้ามกันได้ ฝั่งที่ขายไปไม่ควรขึ้นว่าขาด
         const has = m => {
-            const sp = App.splitForMarker(m.id);
+            const sp = shareOf(m);
             const pids = sp ? [sp.posFirst, sp.posSecond] : [posId];
             return pids.some(pid => this.staffForPos(pid).some(s => App.getCell(s.id, day).includes(m.id)));   // รวมคน "ไม่ลงเวร" ที่รับเวรมาจากการแลก
         };

@@ -67,7 +67,15 @@ const UI = {
         </div>`;
     },
 
+    // หัวคอลัมน์วันที่เกาะใต้แถบเมนู — ต้องรู้ความสูงจริงของแถบ (ห่อบรรทัดได้ตามความกว้างจอ)
+    syncAppBarHeight() {
+        const bar = document.querySelector('.app-bar');
+        if (!bar) return;
+        document.documentElement.style.setProperty('--appbar-h', Math.round(bar.getBoundingClientRect().height) + 'px');
+    },
+
     renderScheduleTab() {
+        this.syncAppBarHeight();
         const c = this.el('scheduleContainer');
         const toggle = this.boardToggle();
         if (this.boardMode === 'bo') {   // back office = ไม่กรองตามการเผยแพร่ (ตารางแยก บุคลากรลงเอง)
@@ -810,21 +818,38 @@ const UI = {
             return;
         }
         const ymKey = App.currentKey();
-        const mkOpts = cur => '<option value="">— เลือกเวร —</option>' + App.data.markers.map(m =>
-            `<option value="${m.id}"${cur === m.id ? ' selected' : ''}>${this.esc(m.text || m.label || m.id)}</option>`).join('');
+        // เครื่องหมายคนละตัวใช้ข้อความซ้ำกันได้ (เช่น smc ของเภสัชกร กับของ จพ.+จัดยา) → บอกกลุ่มกำกับไว้ด้วย
+        const mkOpts = cur => '<option value="">— เลือกเวร —</option>' + App.data.markers.map(m => {
+            const inPos = (m.positions || []).map(pid => (App.getPosition(pid) || {}).name).filter(Boolean);
+            const where = inPos.length ? ' — ' + inPos.join(' + ') : ' — ยังไม่ได้ใส่กลุ่มงาน';
+            return `<option value="${m.id}"${cur === m.id ? ' selected' : ''}>${this.esc((m.text || m.label || m.id) + where)}</option>`;
+        }).join('');
         const posOpts = cur => App.data.positions.map(p =>
             `<option value="${p.id}"${cur === p.id ? ' selected' : ''}>${this.esc(p.name)}</option>`).join('');
+        const modeOpts = free => `<select class="split-inp" data-field="mode" title="วิธีแบ่งเวรนี้ระหว่าง 2 กลุ่ม">
+            <option value="half"${free ? '' : ' selected'}>แบ่งครึ่งเดือน (ตัวสุ่มจัดให้)</option>
+            <option value="free"${free ? ' selected' : ''}>แชร์อิสระ (admin จัดเอง)</option></select>`;
         wrap.innerHTML = splits.map(sp => {
             const bnd = sp.boundary || 15;
+            const free = App.splitFree(sp);
+            const head = `<div class="split-head">
+                    <select class="split-inp" data-field="markerId">${mkOpts(sp.markerId)}</select>
+                    ${modeOpts(free)}
+                    ${free ? '' : `<label class="split-bnd">วันตัด <input type="number" class="split-inp" data-field="boundary" min="1" max="28" value="${bnd}"></label>`}
+                    <button class="del-split" data-id="${sp.id}" title="ลบเวรแชร์">×</button>
+                </div>`;
+            if (free) return `<div class="split-row" data-id="${sp.id}">${head}
+                <div class="split-rule">
+                    <div class="split-sub"><span class="split-lbl">กลุ่มที่ 1:</span><select class="split-inp" data-field="posFirst">${posOpts(sp.posFirst)}</select></div>
+                    <div class="split-sub"><span class="split-lbl">กลุ่มที่ 2:</span><select class="split-inp" data-field="posSecond">${posOpts(sp.posSecond)}</select></div>
+                    <div class="split-month"><span>ทั้ง 2 กลุ่มลงเวรนี้ได้ทุกวัน · <b>ตัวสุ่มไม่แตะ</b> — admin จัดเอง · วันไหนไม่มีใครลงเลย จะเตือนว่าเวรไม่ครบทั้ง 2 กลุ่ม</span></div>
+                </div>
+            </div>`;
             const flipped = App.splitFlipped(ymKey, sp.id);
             const firstPos = App.getPosition(flipped ? sp.posSecond : sp.posFirst);
             const secondPos = App.getPosition(flipped ? sp.posFirst : sp.posSecond);
             return `<div class="split-row" data-id="${sp.id}">
-                <div class="split-head">
-                    <select class="split-inp" data-field="markerId">${mkOpts(sp.markerId)}</select>
-                    <label class="split-bnd">วันตัด <input type="number" class="split-inp" data-field="boundary" min="1" max="28" value="${bnd}"></label>
-                    <button class="del-split" data-id="${sp.id}" title="ลบเวรแชร์">×</button>
-                </div>
+                ${head}
                 <div class="split-rule">
                     <div class="split-sub"><span class="split-lbl">ครึ่งแรก 1–${bnd}:</span><select class="split-inp" data-field="posFirst">${posOpts(sp.posFirst)}</select></div>
                     <div class="split-sub"><span class="split-lbl">ครึ่งหลัง ${bnd + 1}–สิ้นเดือน:</span><select class="split-inp" data-field="posSecond">${posOpts(sp.posSecond)}</select></div>

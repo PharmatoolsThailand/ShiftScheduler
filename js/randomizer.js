@@ -38,8 +38,9 @@ const Randomizer = {
             const dow = Schedule.dayOfWeek(year, month, d);
             markers.forEach(m => {
                 if (!Schedule.markerRequiredOn(m, cat, dow)) return;
-                const sp = App.splitForMarker(m.id);   // shared shift → only fill this pos's assigned half
-                if (sp && App.splitPosFor(sp, ymKey, d) !== posId) return;
+                const sp = App.splitForMarker(m.id);
+                if (App.splitFree(sp)) return;                              // แชร์อิสระ = admin จัดเอง ตัวสุ่มข้ามไป
+                if (sp && App.splitPosFor(sp, ymKey, d) !== posId) return;  // แบ่งครึ่งเดือน = สุ่มเฉพาะครึ่งของกลุ่มนี้
                 slots.push({ day: d, markerId: m.id });
             });
         }

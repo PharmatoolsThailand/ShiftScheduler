@@ -21,7 +21,8 @@ const App = {
         customHolidays: {}, // { beYear: { 'MM-DD': name } } — user-added holidays for future years
         leaves: {},       // { 'YYYY-MM': { staffId: [dayNumbers] } } — leave days per month
         leaveOrder: {},   // { 'YYYY-MM': [staffId...] } — priority order (index 0 = requested first = most protected)
-        splits: [],       // [{ id, markerId, posFirst, posSecond, boundary }] — shift shared by 2 positions, split by half-month
+        splits: [],       // [{ id, markerId, posFirst, posSecond, boundary, mode }] — เวรที่ 2 กลุ่มใช้ร่วมกัน
+                          // mode 'half' (ค่าเริ่มต้น) = แบ่งครึ่งเดือน ตัวสุ่มจัดให้ · 'free' = admin จัดเอง ตัวสุ่มไม่แตะ แค่เตือนว่าเวรครบไหม
         splitFlip: {},    // { 'YYYY-MM': { splitId: true } } — true = swap which position takes the first half this month
         publishedSchedules: {}, // { 'YYYY-MM': snapshot } — admin's released schedule (frozen at publish, ignores staff swaps) for month-to-month rotation
         swapLog: {},            // { 'YYYY-MM': [{ day, staffId, byName, before:[ids], after:[ids], at }] } — staff shift-swap history (appended by backend)
@@ -923,6 +924,8 @@ const App = {
 
     // ---- half-month split shifts (shared by 2 positions) ----
     splitForMarker(markerId) { return (this.data.splits || []).find(sp => sp.markerId === markerId) || null; },
+    // แชร์อิสระ: ไม่แบ่งครึ่งเดือน ไม่มีสลับเดือน ตัวสุ่มไม่ยุ่ง — ใช้แค่ตอนเช็คว่าเวรครบไหม (นับรวมทั้ง 2 กลุ่ม)
+    splitFree(sp) { return !!sp && sp.mode === 'free'; },
 
     splitFlipped(ymKey, splitId) {
         return !!(this.data.splitFlip && this.data.splitFlip[ymKey] && this.data.splitFlip[ymKey][splitId]);
@@ -945,7 +948,8 @@ const App = {
             id, markerId: '',
             posFirst: p[0] ? p[0].id : '',
             posSecond: p[1] ? p[1].id : (p[0] ? p[0].id : ''),
-            boundary: 15
+            boundary: 15,
+            mode: 'half'
         });
         this.save();
         return id;
