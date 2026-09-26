@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>สรุปเวร · โรงพยาบาลเดชอุดม</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body>
+    <header class="app-bar no-print">
+        <div class="app-bar-row">
+            <div class="app-brand">📊 <b>สรุปเวร</b> <span>รพร.เดชอุดม</span></div>
+
+            <div class="month-nav" title="เดือนที่สรุป">
+                <button id="prevMonthBtn" class="month-arrow" type="button" title="เดือนก่อนหน้า">◀</button>
+                <select id="monthSelect"></select>
+                <input type="number" id="yearInput" min="2500" max="2700">
+                <button id="nextMonthBtn" class="month-arrow" type="button" title="เดือนถัดไป">▶</button>
+            </div>
+
+            <div id="userBar" class="app-bar-actions" hidden>
+                <span id="publishStatus" class="publish-status"></span>
+                <span id="refreshStatus" class="refresh-status"></span>
+                <button id="saveSettingsBtn" class="btn-secondary" type="button"
+                    title="บันทึกราคา / สัญลักษณ์ / ข้อความบนกระดาษ ขึ้น Google Sheet">💾 บันทึกการตั้งค่าสรุปเวร</button>
+                <button id="refreshBtn" class="btn-secondary" type="button" title="ดึงตารางเวรล่าสุดจาก Google Sheet"><span class="rfr-ic">⟳</span> ดึงล่าสุด</button>
+                <div class="menu-wrap">
+                    <button id="appMenuBtn" class="menu-btn" type="button" title="เพิ่มเติม">⋯</button>
+                    <div id="appMenu" class="menu-pop" hidden>
+                        <div id="userWho" class="menu-user"></div>
+                        <button id="changePassBtn" class="menu-item" type="button">🔑 เปลี่ยนรหัสหน้าสรุปเวร</button>
+                        <button id="logoutBtn" class="menu-item" type="button">🚪 ออกจากระบบ</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-container">
+        <section class="tab-panel active" data-panel="report">
+            <div id="reportContainer"></div>
+        </section>
+    </main>
+
+    <div id="loginGate" class="login-gate no-print" hidden>
+        <div class="login-card">
+            <h2>📊 สรุปเวร โรงพยาบาลเดชอุดม</h2>
+            <p class="login-sub">สำหรับเจ้าหน้าที่ที่ดูแลการสรุปเวร / เบิกเงิน</p>
+            <div class="login-admin-box">
+                <input type="password" id="reportPassInput" placeholder="รหัสผ่านหน้าสรุปเวร" autocomplete="current-password">
+                <button id="loginReportBtn" class="btn-primary login-admin" type="button">เข้าสู่ระบบ</button>
+            </div>
+            <p id="reportHint" class="login-hint"></p>
+            <p id="loginMsg" class="login-msg"></p>
+            <p class="login-hint">หน้านี้ดูและแก้ได้เฉพาะสรุปเวร — ตารางเวร / บุคลากร / วันลา ต้องทำที่หน้า index.html (Admin)</p>
+        </div>
+    </div>
+
+    <!-- ช่องที่โค้ดส่วนกลางอ้างถึง แต่หน้านี้ไม่ได้ใช้ (กัน null) -->
+    <div hidden>
+        <span id="swapStatus"></span>
+        <span id="adminPublish"></span>
+        <button id="saveSwapBtn" type="button"></button>
+        <span id="adminHint"></span>
+        <select id="loginPos"></select>
+        <select id="loginName"></select>
+    </div>
+
+    <script src="js/config.js"></script>
+    <script src="js/state-manager.js"></script>
+    <script src="js/logic/holidays.js"></script>
+    <script src="js/logic/schedule.js"></script>
+    <script src="js/logic/baht-text.js"></script>
+    <script src="js/logic/report-form.js"></script>
+    <script src="js/logic/report-data.js"></script>
+    <script src="js/ui-handler.js"></script>
+    <script src="js/ui-settings.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/report-export.js"></script>
+    <script src="js/report-paper.js"></script>
+    <script src="js/report-ui.js"></script>
+    <script src="js/report-page.js"></script>
+</body>
+
+</html>

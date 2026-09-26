@@ -132,10 +132,10 @@ const ReportExcel = {
     },
 
     // ---- 1 แผ่น = หัวกระดาษ + ตาราง + แถวรวม + กล่องข้อความ (สเปกทั้งหมดมาจาก ReportForm) ----
-    sheet(wb, model, spec) {
+    sheet(wb, model, spec, name) {
         const sec = model[spec.sec];
         const cols = ReportForm.cols(spec);
-        const ws = this.newSheet(wb, spec.xlName, model, cols);
+        const ws = this.newSheet(wb, name || spec.xlName, model, cols);
         const lastCol = 2 + model.days + cols.length;
         let r = this.formHead(ws, model, lastCol, spec);
         r = this.header(ws, model, r, cols, spec);
@@ -150,25 +150,62 @@ const ReportExcel = {
         return ws;
     },
 
+    // ชื่อชีต Excel: ห้ามซ้ำ ห้ามมีอักขระต้องห้าม ยาวไม่เกิน 31 ตัว
+    sheetName(base, used) {
+        const bad = '[]:*?/' + String.fromCharCode(92);
+        let n = '';
+        String(base).split('').forEach(ch => { n += bad.indexOf(ch) >= 0 ? ' ' : ch; });
+        n = n.trim().slice(0, 31) || 'Sheet';
+        let out = n, i = 2;
+        while (used[out]) { const suf = ' ' + (i++); out = n.slice(0, 31 - suf.length) + suf; }
+        used[out] = true;
+        return out;
+    },
+    // ป้ายกลุ่มหน้าชื่อชีตตอนรวมหลายกลุ่ม — สั้นพอให้ชื่อแผ่นยังอ่านออกภายใน 31 ตัว
+    groupTag(model, i) {
+        const p = App.getPosition(model.posId);
+        const short = ((p && p.name) || model.posName || '').trim().slice(0, 10);
+        return (i + 1) + '.' + short + (model.type === 'daily' ? ' ร' : '');
+    },
+
     build(model) {
         const wb = new ExcelJS.Workbook();
         wb.creator = 'ShiftScheduler';
-        ReportForm.SHEETS.forEach(spec => this.sheet(wb, model, spec));
+        const used = {};
+        ReportForm.SHEETS.forEach(spec => this.sheet(wb, model, spec, this.sheetName(spec.xlName, used)));
+        return wb;
+    },
+    // ทุกกลุ่มในไฟล์เดียว (6 กลุ่ม = 30 แผ่น) — เรียงทีละกลุ่ม แผ่น 1-5 ตามเดิม
+    buildAll(models) {
+        const wb = new ExcelJS.Workbook();
+        wb.creator = 'ShiftScheduler';
+        const used = {};
+        models.forEach((m, i) => {
+            const tag = this.groupTag(m, i);
+            ReportForm.SHEETS.forEach(spec => this.sheet(wb, m, spec, this.sheetName(tag + ' ' + spec.xlName, used)));
+        });
         return wb;
     },
 
-    async download(model) {
-        await this.ensureLib();
-        const wb = this.build(model);
+    async save(wb, filename) {
         const buf = await wb.xlsx.writeBuffer();
         const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `สรุปเวร_${model.posName}_${model.monthName}${model.year}.xlsx`;
+        a.download = filename;
         document.body.appendChild(a);
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 4000);
+    },
+    async download(model) {
+        await this.ensureLib();
+        return this.save(this.build(model), `สรุปเวร_${model.posName}_${model.monthName}${model.year}.xlsx`);
+    },
+    async downloadAll(models) {
+        await this.ensureLib();
+        const m = models[0];
+        return this.save(this.buildAll(models), `สรุปเวร_ทุกกลุ่ม_${m.monthName}${m.year}.xlsx`);
     }
 };

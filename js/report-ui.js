@@ -1,11 +1,16 @@
 // แท็บ 📊 สรุปเวร — แถบตั้งค่า (ยุบได้) + พรีวิวกระดาษ A4 แนวนอนแบบเรียลไทม์ + export Excel 5 แผ่น
 const ReportUI = {
-    posId: null,
+    groupKey: null,
     SET_KEY: 'ss_repSetOpen',
+    view: 'report',            // 'report' = กระดาษสรุปเวร · 'staff' = หน้าตั้งค่าบุคลากร
     setOpen() { try { return localStorage.getItem(this.SET_KEY) === '1'; } catch (e) { return false; } },
     toggleSet() {
         const open = !this.setOpen();
         try { localStorage.setItem(this.SET_KEY, open ? '1' : '0'); } catch (e) { /* ไม่มี storage = ไม่จำ */ }
+        this.render();
+    },
+    showStaffPage(on) {
+        this.view = on ? 'staff' : 'report';
         this.render();
     },
     // จัดแถวเป็นกลุ่มตามประเภทเวร · rate = คีย์ราคาที่ตั้งทั้งกลุ่มได้ (เช้ากับบ่ายราคาเดียวกันเสมอ จึงรวมกลุ่ม)
@@ -21,11 +26,12 @@ const ReportUI = {
         { rate: '', title: 'ไม่นับในสรุปเวร', kinds: ['none'] }
     ],
 
-    curPos() {
-        const list = App.data.positions || [];
+    // กลุ่มในสรุปเวร = ตำแหน่ง × ประเภท (ปกติ/รายวัน) — คีย์กลุ่มคือคีย์ของค่าตั้งราคา/สัญลักษณ์ด้วย
+    curGroup() {
+        const list = App.reportGroups();
         if (!list.length) return null;
-        if (!this.posId || !list.find(p => p.id === this.posId)) this.posId = list[0].id;
-        return this.posId;
+        if (!this.groupKey || !list.find(g => g.key === this.groupKey)) this.groupKey = list[0].key;
+        return this.groupKey;
     },
 
     num(v, dec) { return v ? v.toLocaleString('en-US', { maximumFractionDigits: dec || 0 }) : ''; },
@@ -48,12 +54,31 @@ const ReportUI = {
     render() {
         const wrap = UI.el('reportContainer');
         if (!wrap) return;
-        const posId = this.curPos();
-        if (!posId) { wrap.innerHTML = '<div class="content-box empty-hint">ยังไม่มีกลุ่มงาน</div>'; return; }
-        const model = this._model = ReportData.build(posId);
+        const key = this.curGroup();
+        if (!key) { wrap.innerHTML = '<div class="content-box empty-hint">ยังไม่มีกลุ่มงาน</div>'; return; }
+        const staffPage = this.view === 'staff';
+        const dailyTotal = (App.data.staff || []).filter(st => App.staffReportType(st.id) === 'daily').length;
+        const groups = App.reportGroups();
+        const tabs = groups.map(g =>
+            `<button class="pricegrp-tab${!staffPage && g.key === key ? ' active' : ''}" data-g="${g.key}" type="button">${UI.esc(g.name)}</button>`).join('')
+            + `<button id="repTypeToggle" class="pricegrp-tab rstype-tab${staffPage ? ' active' : ''}" type="button"
+                title="ตั้งว่าใครเป็นเจ้าหน้าที่แบบปกติ / รายวัน">👥 ตั้งค่าบุคลากร${dailyTotal ? `<span class="rstype-badge">รายวัน ${dailyTotal}</span>` : ''}</button>`;
+
+        if (staffPage) {
+            wrap.innerHTML = `<div class="content-box no-paper">
+                <div class="table-title">
+                    <h2>👥 ตั้งค่าบุคลากร <span class="pos-sub">ประเภทในสรุปเวร · ปกติ / รายวัน</span></h2>
+                    <span class="table-hint">ตั้งได้จากหน้านี้เลย ไม่กระทบตารางเวรหรือข้อมูลบุคลากร · ใครเป็น <b>รายวัน</b> จะถูกแยกไปอีกกลุ่มหนึ่ง
+                        มีกระดาษ 5 แผ่นของตัวเอง ตั้งราคาแยกได้ (ครั้งแรกที่แยก ระบบคัดลอกราคาเดิมมาให้ก่อน) · กลุ่มงานไหนไม่มีคนรายวันเลย ก็ไม่แตกกลุ่มเพิ่ม</span>
+                </div>
+                <div class="pricegrp-tabs">${tabs}</div>
+                ${this.staffTypeHtml('')}
+            </div>`;
+            return;
+        }
+
+        const model = this._model = ReportData.build(key);
         const open = this.setOpen();
-        const tabs = App.data.positions.map(p =>
-            `<button class="pricegrp-tab${p.id === posId ? ' active' : ''}" data-pos="${p.id}" type="button">${UI.esc(p.name)}</button>`).join('');
         const zoom = ReportPaper.zoom();
         const zoomOpts = this.ZOOMS.map(([v, l]) => `<option value="${v}"${v === zoom ? ' selected' : ''}>${l}</option>`).join('');
 
@@ -72,7 +97,9 @@ const ReportUI = {
                 <span class="rep-space"></span>
                 <label class="report-rate"><span>ซูม</span><select id="paperZoom" class="rm-sheet">${zoomOpts}</select></label>
                 <button id="paperPrintBtn" class="btn-secondary" type="button"${model.published ? '' : ' disabled'}>🖨️ พิมพ์กระดาษ</button>
-                <button id="reportExportBtn" class="btn-primary" type="button"${model.published ? '' : ' disabled'}>⬇ Excel 5 แผ่น</button>
+                <button id="reportExportBtn" class="btn-primary" type="button"${model.published ? '' : ' disabled'}>⬇ Excel กลุ่มนี้</button>
+                <button id="reportExportAllBtn" class="btn-secondary" type="button"
+                    title="รวมทุกกลุ่มไว้ในไฟล์เดียว (${groups.length} กลุ่ม × 5 แผ่น = ${groups.length * 5} แผ่น)">⬇ Excel ทุกกลุ่ม</button>
                 <span id="reportStatus" class="publish-status"></span>
             </div>
             <button id="repSetToggle" class="rep-toggle${open ? ' open' : ''}" type="button" aria-expanded="${open}">
@@ -80,7 +107,7 @@ const ReportUI = {
                 <small>${open ? 'กดเพื่อซ่อน' : 'กดเพื่อเปิดตั้งค่า'}</small></button>
             <div id="repSetBody" class="rep-setbody"${open ? '' : ' hidden'}>
                 <p class="table-hint rep-sethint">กำหนดรายเครื่องหมายได้เลยว่า <b>ลงกระดาษแผ่นไหน</b> · <b>ราคาวันธรรมดา/วันหยุดเท่าไร</b> · <b>พิมพ์เป็นสัญลักษณ์อะไร</b> ในแบบฟอร์ม — แต่ละกลุ่มงานตั้งของตัวเองแยกกัน<br>เครื่องหมายอยู่กลุ่มไหน ยึดตาม “ประเภท (สรุปเวร)” ในแท็บ ⚙️ ตั้งค่าเวร · ถ้าคนไหนมีหลายราคาในแผ่นเดียว ช่อง “อัตรา” จะเว้นว่าง (จำนวนเงินยังคิดครบ)</p>
-                <div class="table-scroll"><table class="price-table rate-table mark-table">${this.markTableHtml(posId)}</table></div>
+                <div class="table-scroll"><table class="price-table rate-table mark-table">${this.markTableHtml(key)}</table></div>
                 ${this.boHint()}
             </div>
         </div>
@@ -93,21 +120,22 @@ const ReportUI = {
     },
 
     // โมเดลล่าสุดที่วาดอยู่ (ใช้ตอนเติมค่า {เดือน} ฯลฯ กลับเข้าหัวกระดาษ)
-    model() { return this._model || ReportData.build(this.curPos()); },
+    model() { return this._model || ReportData.build(this.curGroup()); },
 
     // วาดเฉพาะกระดาษ (ตอนแก้ข้อความบนฟอร์ม) — คงตำแหน่งเลื่อนไว้
     renderPaper() {
         const area = UI.el('paperArea');
         if (!area) return this.render();
         const box = area.parentElement, top = box.scrollTop;
-        this._model = ReportData.build(this.curPos());
+        this._model = ReportData.build(this.curGroup());
         area.innerHTML = ReportPaper.render(this._model);
         ReportPaper.fit();
         ReportPaper.applyZoom();
         box.scrollTop = top;
     },
 
-    markTableHtml(posId) {
+    markTableHtml(key) {
+        const posId = App.parseGroupKey(key).posId;
         const head = `<tr><th class="price-mk-col" rowspan="2">เครื่องหมาย</th>
                 <th rowspan="2">สัญลักษณ์<br><small>ที่พิมพ์ในแบบฟอร์ม</small></th>
                 <th colspan="2" class="rm-half">วันธรรมดา</th>
@@ -118,8 +146,37 @@ const ReportUI = {
         const boHead = bos.length
             ? '<tr class="rm-sec"><td colspan="6">🗂️ เวร Back Office <small>— เบิกเป็นชั่วโมง (แผ่น 4-5)</small></td></tr>'
             : '';
-        return head + this.groupRows(posId, this.GROUPS, mks, false)
-            + boHead + this.groupRows(posId, this.BO_GROUPS, bos, true);
+        return head + this.groupRows(key, this.GROUPS, mks, false)
+            + boHead + this.groupRows(key, this.BO_GROUPS, bos, true);
+    },
+
+    // ปกติ/รายวัน ของตำแหน่งเดียวกันเป็นคนละกลุ่ม → ตั้งราคาแยกกันได้จากตารางเดียวกันนี้
+    // แถบเดียวเห็นครบทุกกลุ่มงาน (ไม่ต้องสลับแท็บไปตั้งทีละกลุ่ม) · กลุ่มงานที่กำลังดูอยู่ทำไฮไลต์ไว้
+    staffTypeHtml(curPosId) {
+        const blocks = [];
+        const seen = {};
+        const rowsHtml = list => '<div class="rstype-grid">' + list.map(st => {
+            seen[st.id] = true;
+            const t = App.staffReportType(st.id);
+            const opts = App.REPORT_TYPES.map(([v, l]) => `<option value="${v}"${v === t ? ' selected' : ''}>${l}</option>`).join('');
+            return `<label class="rstype-row${t === 'daily' ? ' daily' : ''}"><span>${UI.esc(st.name)}</span>
+                <select class="rstype-sel" data-staff="${st.id}">${opts}</select></label>`;
+        }).join('') + '</div>';
+
+        (App.data.positions || []).forEach(p => {
+            const list = Schedule.staffForPos(p.id);
+            const daily = list.filter(st => App.staffReportType(st.id) === 'daily').length;
+            const tag = daily
+                ? `<em class="rstype-count on">แยก 2 กลุ่ม · รายวัน ${daily} คน</em>`
+                : '<em class="rstype-count">ไม่มีรายวัน — กลุ่มเดียว</em>';
+            blocks.push(`<div class="rstype-pos${p.id === curPosId ? ' cur' : ''}">${UI.esc(p.name)}
+                <small>${list.length} คน</small>${tag}</div>`
+                + (list.length ? rowsHtml(list) : '<p class="report-note muted-note">ยังไม่มีเจ้าหน้าที่ในกลุ่มงานนี้</p>'));
+        });
+
+        const orphan = (App.data.staff || []).filter(st => !seen[st.id]);
+        if (orphan.length) blocks.push('<div class="rstype-pos">ไม่ได้อยู่กลุ่มงานไหน <small>' + orphan.length + ' คน</small></div>' + rowsHtml(orphan));
+        return blocks.join('');
     },
 
     groupRows(posId, groups, list, isBo) {
@@ -178,8 +235,23 @@ const ReportUI = {
         const btn = UI.el('reportExportBtn');
         if (btn) btn.disabled = true;
         this.status('กำลังสร้างไฟล์…');
-        ReportExcel.download(ReportData.build(this.curPos()))
+        ReportExcel.download(ReportData.build(this.curGroup()))
             .then(() => this.status('✓ ดาวน์โหลดแล้ว', 'ok'))
+            .catch(err => this.status('ไม่สำเร็จ: ' + err.message, 'err'))
+            .then(() => { if (btn) btn.disabled = false; });
+    },
+
+    exportAll() {
+        const groups = App.reportGroups();
+        const models = groups.map(g => ReportData.build(g.key));
+        const ready = models.filter(m => m.published);
+        if (!ready.length) { this.status('ยังไม่มีกลุ่มไหนเผยแพร่เดือนนี้', 'err'); return; }
+        const btn = UI.el('reportExportAllBtn');
+        if (btn) btn.disabled = true;
+        const skipped = models.length - ready.length;
+        this.status(`กำลังสร้างไฟล์ ${ready.length} กลุ่ม (${ready.length * 5} แผ่น)…`);
+        ReportExcel.downloadAll(ready)
+            .then(() => this.status(`✓ ดาวน์โหลดแล้ว ${ready.length} กลุ่ม` + (skipped ? ` · ข้าม ${skipped} กลุ่มที่ยังไม่เผยแพร่` : ''), 'ok'))
             .catch(err => this.status('ไม่สำเร็จ: ' + err.message, 'err'))
             .then(() => { if (btn) btn.disabled = false; });
     },
@@ -188,9 +260,11 @@ const ReportUI = {
         const wrap = UI.el('reportContainer');
         if (!wrap) return;
         wrap.addEventListener('click', e => {
+            if (e.target.closest('#repTypeToggle')) { this.showStaffPage(this.view !== 'staff'); return; }
             const tab = e.target.closest('.pricegrp-tab');
-            if (tab) { this.posId = tab.dataset.pos; this.render(); return; }
+            if (tab) { this.groupKey = tab.dataset.g; this.showStaffPage(false); return; }
             if (e.target.closest('#reportExportBtn')) { this.exportExcel(); return; }
+            if (e.target.closest('#reportExportAllBtn')) { this.exportAll(); return; }
             if (e.target.closest('#repSetToggle')) { this.toggleSet(); return; }
             if (e.target.closest('#paperPrintBtn')) { ReportPaper.print(); return; }
             if (e.target.closest('#reportSeedBoBtn')) {
@@ -206,15 +280,17 @@ const ReportUI = {
             if (e.target.closest('#paperZoom')) { ReportPaper.setZoom(e.target.value); return; }
             const unit = e.target.closest('#reportUnit');
             if (unit) { App.data.unit = unit.value.trim(); App.save(); UI.render(); this.render(); return; }
+            const type = e.target.closest('.rstype-sel');
+            if (type) { App.setStaffReportType(type.dataset.staff, type.value); this.render(); return; }
             const bulk = e.target.closest('.rm-bulk-inp');
             if (bulk) {
-                App.setGroupRate(this.curPos(), bulk.dataset.key, bulk.dataset.day, bulk.value, (bulk.dataset.ids || '').split(','));
+                App.setGroupRate(this.curGroup(), bulk.dataset.key, bulk.dataset.day, bulk.value, (bulk.dataset.ids || '').split(','));
                 this.render();
                 return;
             }
             const inp = e.target.closest('.rm-inp');
             if (!inp) return;
-            App.setReportMark(this.curPos(), inp.dataset.id, inp.dataset.field, inp.value);
+            App.setReportMark(this.curGroup(), inp.dataset.id, inp.dataset.field, inp.value);
             this.render();
         });
     }

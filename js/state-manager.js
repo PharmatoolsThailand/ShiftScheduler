@@ -10,6 +10,7 @@ const App = {
         published: false, // admin has released the schedule to staff
         publishedAt: '',  // human-readable timestamp of last publish
         adminPass: '',    // hashed admin password ('' = not set yet → first login sets it)
+        reportPass: '',   // รหัสหน้าสรุปเวร (report.html) — คนละชุดกับ admin
         year: 0,          // พ.ศ.
         month: 0,         // 1-12
         positions: [],    // [{ id, name }] — เภสัชกร / เจ้าพนักงานเภสัชกรรม ...
@@ -31,6 +32,7 @@ const App = {
         backoffice: {},         // { 'YYYY-MM': { staffId: { day: [boMarkerIds] } } } — เวรเบิก back office (บุคลากรลงเอง ไม่เกี่ยวการสุ่ม)
         reportRates: {},        // { posId: { normal|smc|support|oncall: { weekday, holiday } } } — ราคาเริ่มต้นต่อประเภทเวร (ใช้เมื่อไม่ได้ตั้งรายตัว)
         reportMarks: {},        // { posId: { markerId: { wdSheet, holSheet, wdRate, holRate, sym } } } — เครื่องหมายนี้ลงแผ่นไหน ราคาเท่าไร สัญลักษณ์อะไร
+        reportStaffType: {},    // { staffId: 'daily' } — ไม่มีชื่อ = แบบปกติ (ใช้แยกกลุ่มในสรุปเวรเท่านั้น ไม่กระทบตารางเวร)
         reportForm: {}          // { s1..s5: { head:[], footL:[], footR:[] } } — ข้อความหัว/ท้ายกระดาษที่แก้เองในหน้าพรีวิว (ว่าง = ค่าเริ่มต้นใน ReportForm)
     },
 
@@ -54,9 +56,12 @@ const App = {
     },
     setAdminPass(p) { this.data.adminPass = p ? this.hashPass(p) : ''; this.save(); },
     checkAdminPass(p, storedHash) { return this.hashPass(p) === (storedHash || this.data.adminPass || ''); },
+    setReportPass(p) { this.data.reportPass = p ? this.hashPass(p) : ''; this.save(); },
+    checkReportPass(p, storedHash) { return this.hashPass(p) === (storedHash || this.data.reportPass || ''); },
 
     isAdmin() { return this.session.role === 'admin'; },
     isStaff() { return this.session.role === 'staff'; },
+    isReport() { return this.session.role === 'report'; },
     currentStaff() { return this.session.staffId ? this.data.staff.find(s => s.id === this.session.staffId) : null; },
 
     DEFAULT_POSITIONS: [
@@ -421,6 +426,50 @@ const App = {
             sym: (saved.sym || '').trim() || (m.text || '').trim()
         };
     },
+    // ---- กลุ่มในสรุปเวร = ตำแหน่ง × ประเภท (ปกติ/รายวัน) · คีย์กลุ่มใช้แทน posId ได้ทุกที่ที่อ่านค่าตั้งสรุปเวร ----
+    REPORT_TYPES: [['normal', 'ปกติ'], ['daily', 'รายวัน']],
+    groupKey(posId, type) { return type === 'daily' ? posId + '::daily' : posId; },
+    parseGroupKey(key) {
+        const i = String(key || '').indexOf('::');
+        return i < 0 ? { posId: key, type: 'normal' } : { posId: String(key).slice(0, i), type: 'daily' };
+    },
+    staffReportType(staffId) { return ((this.data.reportStaffType || {})[staffId] === 'daily') ? 'daily' : 'normal'; },
+    reportStaffFor(posId, type) { return Schedule.staffForPos(posId).filter(s => this.staffReportType(s.id) === type); },
+    // แตกกลุ่มครั้งแรก = ก๊อปราคา/สัญลักษณ์ของกลุ่มเดิมมาตั้งต้น แล้วค่อยแก้แยกกันทีหลัง
+    seedGroupConfig(key, posId) {
+        const copy = o => JSON.parse(JSON.stringify(o));
+        if (!this.data.reportMarks) this.data.reportMarks = {};
+        if (!this.data.reportRates) this.data.reportRates = {};
+        if (!this.data.reportMarks[key] && this.data.reportMarks[posId]) this.data.reportMarks[key] = copy(this.data.reportMarks[posId]);
+        if (!this.data.reportRates[key] && this.data.reportRates[posId]) this.data.reportRates[key] = copy(this.data.reportRates[posId]);
+    },
+    setStaffReportType(staffId, type) {
+        if (!this.data.reportStaffType) this.data.reportStaffType = {};
+        const st = (this.data.staff || []).find(s => s.id === staffId);
+        if (type === 'daily') {
+            this.data.reportStaffType[staffId] = 'daily';
+            if (st) this.seedGroupConfig(this.groupKey(st.pos, 'daily'), st.pos);
+        } else delete this.data.reportStaffType[staffId];
+        this.save();
+    },
+    // ตำแหน่งไหนไม่มีคนรายวัน ก็ไม่แตกกลุ่มเพิ่ม (เหลือกลุ่มเดียวชื่อเดิม)
+    reportGroups() {
+        const out = [];
+        (this.data.positions || []).forEach(p => {
+            const daily = this.reportStaffFor(p.id, 'daily').length;
+            if (!daily) { out.push({ key: p.id, posId: p.id, type: 'normal', name: p.name }); return; }
+            if (this.reportStaffFor(p.id, 'normal').length) out.push({ key: p.id, posId: p.id, type: 'normal', name: p.name });
+            out.push({ key: this.groupKey(p.id, 'daily'), posId: p.id, type: 'daily', name: p.name + ' (รายวัน)' });
+        });
+        return out;
+    },
+    reportGroupName(key) {
+        const g = this.reportGroups().find(x => x.key === key);
+        if (g) return g.name;
+        const p = this.getPosition(this.parseGroupKey(key).posId);
+        return p ? p.name : '';
+    },
+
     setReportMark(posId, markerId, field, val) {
         if (!this.data.reportMarks) this.data.reportMarks = {};
         const p = this.data.reportMarks[posId] || (this.data.reportMarks[posId] = {});
@@ -656,8 +705,17 @@ const App = {
         else this.setCellIn(key, staffId, day, ids);
     },
 
+    // ดูตารางต้นฉบับที่เผยแพร่ (ก่อนแลกเวร) — เปิดชั่วคราวตอนวาดตารางเท่านั้น แล้วปิดทันที
+    viewPublished: false,
+    publishedCell(ymKey, staffId, day) {
+        const v = (((this.data.publishedSchedules || {})[ymKey] || {})[staffId] || {})[day];
+        if (Array.isArray(v)) return v.slice();
+        return v ? [v] : [];
+    },
+
     // read a cell: staff → staffBoard[ymKey] · admin → schedules (shared pin/pickOwn จาก base, อื่น = draft store ของตำแหน่ง)
     getCellIn(ymKey, staffId, day) {
+        if (this.viewPublished) return this.publishedCell(ymKey, staffId, day);
         let root, store;
         if (this.isStaff()) { root = this.staffBoardRoot(); store = ymKey; }
         else {
@@ -672,6 +730,7 @@ const App = {
 
     // MANUAL write to base store (shared across drafts) — for pins incl. cross-month night pairs (admin เท่านั้น)
     setCellBase(ymKey, staffId, day, ids) {
+        if (this.viewPublished) return;   // โหมดดูต้นฉบับ = ห้ามเขียนทุกกรณี
         if (!this.data.schedules[ymKey]) this.data.schedules[ymKey] = {};
         const m = this.data.schedules[ymKey];
         if (!m[staffId]) m[staffId] = {};
@@ -682,6 +741,7 @@ const App = {
 
     // RANDOMIZER/draft write · staff แลกเวร → staffBoard[ymKey] · admin → draft store ของตำแหน่ง (ร่าง 2/3 แยก · ร่าง 1 = base)
     setCellIn(ymKey, staffId, day, ids) {
+        if (this.viewPublished) return;   // โหมดดูต้นฉบับ = ห้ามเขียนทุกกรณี
         const root = this.isStaff() ? this.staffBoardRoot() : this.data.schedules;
         const store = this.isStaff() ? ymKey : this.staffDraftKey(ymKey, staffId);
         if (!root[store]) root[store] = {};
@@ -1001,13 +1061,15 @@ const App = {
 
     // ---- แยกหมวดเก็บ backend + บันทึกเฉพาะส่วนที่แก้ (ลด token) — SECTION_FIELDS ต้องตรงกับ apps-script ----
     SECTION_FIELDS: {
-        meta: ['year', 'month', 'published', 'publishedAt', 'publishedPos', 'splitFlip', 'activeDraft', 'adminPass', 'unit', 'sheetUrl', 'autoSync'],
-        settings: ['markers', 'positions', 'workplaces', 'splits', 'boMarkers', 'customHolidays', 'reportRates', 'reportMarks', 'reportForm'],
+        meta: ['year', 'month', 'published', 'publishedAt', 'publishedPos', 'splitFlip', 'activeDraft', 'adminPass', 'reportPass', 'unit', 'sheetUrl', 'autoSync'],
+        settings: ['markers', 'positions', 'workplaces', 'splits', 'boMarkers', 'customHolidays'],
         schedules: ['schedules'],
         pubsched: ['publishedSchedules'],
         leaves: ['leaves', 'leaveOrder'],
         locks: ['locks'],
-        backoffice: ['backoffice']
+        backoffice: ['backoffice'],
+        // หน้าสรุปเวรบันทึกเฉพาะหมวดนี้ → ไม่เขียนทับค่าที่ admin แก้ในหมวด settings
+        report: ['reportRates', 'reportMarks', 'reportForm', 'reportStaffType']
     },
     sectionValue(sec) {
         const o = {}; (this.SECTION_FIELDS[sec] || []).forEach(f => { if (this.data[f] !== undefined) o[f] = this.data[f]; }); return o;

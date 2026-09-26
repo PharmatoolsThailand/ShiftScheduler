@@ -6,17 +6,47 @@
 //   client บันทึกเฉพาะส่วนที่แก้ (sections/staff diff) → ลด payload มหาศาล · อ่านทีเดียวประกอบกลับเป็นก้อนเดิม (เว็บทำงานเหมือนเดิม)
 
 // หมวดข้อมูล (เก็บใน DATA คนละแถว key→value) · field ไหนอยู่หมวดไหน — ต้องตรงกับฝั่ง client (state-manager)
-var SECTIONS = ['meta', 'settings', 'schedules', 'pubsched', 'leaves', 'locks', 'backoffice'];
+var SECTIONS = ['meta', 'settings', 'schedules', 'pubsched', 'leaves', 'locks', 'backoffice', 'report'];
 var SECTION_FIELDS = {
-  meta: ['year', 'month', 'published', 'publishedAt', 'publishedPos', 'splitFlip', 'activeDraft', 'adminPass', 'unit', 'sheetUrl', 'autoSync'],
-  settings: ['markers', 'positions', 'workplaces', 'splits', 'boMarkers', 'customHolidays', 'reportRates', 'reportMarks', 'reportForm'],
+  meta: ['year', 'month', 'published', 'publishedAt', 'publishedPos', 'splitFlip', 'activeDraft', 'adminPass', 'reportPass', 'unit', 'sheetUrl', 'autoSync'],
+  settings: ['markers', 'positions', 'workplaces', 'splits', 'boMarkers', 'customHolidays'],
   schedules: ['schedules'],
   pubsched: ['publishedSchedules'],
   leaves: ['leaves', 'leaveOrder'],
   locks: ['locks'],
-  backoffice: ['backoffice']
+  backoffice: ['backoffice'],
+  report: ['reportRates', 'reportMarks', 'reportForm']
 };
 var CH = 45000;   // ≤45000 ตัวอักษร/เซลล์ (ต่ำกว่าลิมิต Google Sheet 50000) — ค่าใหญ่ chunk หลายแถว key เดียวกัน
+var CACHE_KEY = 'ssdata';
+var CACHE_TTL = 60;      // วินาที — ล้างทันทีทุกครั้งที่มีการบันทึก/เผยแพร่/แลกเวร จึงไม่ค้างข้อมูลเก่า
+var CACHE_CH = 90000;    // ≤100000 ตัวอักษร/คีย์ (ลิมิต CacheService)
+
+// คำตอบก้อนเต็มยาวเกิน 1 คีย์ → หั่นเก็บหลายคีย์ + คีย์ _n บอกจำนวนชิ้น (ชิ้นไหนหายไป = ถือว่าไม่มีแคช)
+function cacheGet_() {
+  try {
+    var c = CacheService.getScriptCache(), n = Number(c.get(CACHE_KEY + '_n') || 0);
+    if (!n) return null;
+    var keys = [];
+    for (var i = 0; i < n; i++) keys.push(CACHE_KEY + '_' + i);
+    var got = c.getAll(keys), out = '';
+    for (var j = 0; j < n; j++) {
+      var part = got[CACHE_KEY + '_' + j];
+      if (part == null) return null;
+      out += part;
+    }
+    return out;
+  } catch (e) { return null; }
+}
+function cachePut_(str) {
+  try {
+    var c = CacheService.getScriptCache(), map = {}, n = 0;
+    for (var i = 0; i < str.length; i += CACHE_CH) { map[CACHE_KEY + '_' + n] = str.substr(i, CACHE_CH); n++; }
+    map[CACHE_KEY + '_n'] = String(n);
+    c.putAll(map, CACHE_TTL);
+  } catch (e) { /* แคชพังก็แค่ช้าลง ไม่ให้กระทบการทำงาน */ }
+}
+function cacheDrop_() { try { CacheService.getScriptCache().remove(CACHE_KEY + '_n'); } catch (e) { } }
 
 function doPost(e) {
   var lock = LockService.getDocumentLock();
@@ -26,8 +56,7 @@ function doPost(e) {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
 
     if (body.action === 'saveData' || body.action === 'publish') {
-      ensureSectioned_(ss);   // ฟอร์แมตเก่า (blob) → แปลงเป็นแยกหมวดครั้งเดียว
-      cleanupSheets_(ss);     // ลบชีตที่ไม่ใช้ (idempotent — ครั้งแรกลบ ครั้งต่อไปไม่มีอะไรลบ)
+      ensureReady_(ss);       // แปลงฟอร์แมตเก่า + ลบชีตที่ไม่ใช้ — ทำครั้งเดียวพอ ไม่ต้องเช็คซ้ำทุกครั้งที่บันทึก
       if (body.data) {        // full fallback (บันทึกครั้งแรก/ไม่มี baseline) — เขียนทั้งชุด
         var d = body.data; d.swapLog = null; d.swapOverlay = null; d.staffBoard = null;
         migrateBadKeys_(d);
@@ -37,13 +66,14 @@ function doPost(e) {
       }
       if (body.action === 'publish' && body.swapReset && body.swapReset.ym && body.swapReset.staffIds)
         clearSwapOverlay_(ss, body.swapReset.ym, body.swapReset.staffIds);
+      cacheDrop_();
       return json_({ ok: true });
     }
 
     if (body.action === 'swap') {   // การแลกเวรของ staff → SWAPS แถวเดียว/คน/เดือน (เร็ว ไม่แตะ DATA)
       var swYm = normYm_(body.ym);
       // รับเฉพาะการแลกบนตารางที่เผยแพร่ "รอบล่าสุด" ของกลุ่ม — เครื่องที่เปิดค้างตั้งแต่ก่อนเผยแพร่/ก่อนเผยแพร่ซ้ำ ส่งตารางเก่ามาทับไม่ได้
-      var curPub = String(((readSection_(ss, 'meta').publishedPos || {})[swYm] || {})[staffPos_(ss, body.staffId)] || '');
+      var curPub = String(((readSectionFast_(ss, 'meta').publishedPos || {})[swYm] || {})[staffPosFast_(ss, body.staffId)] || '');
       if (!curPub) return json_({ ok: false, code: 'unpublished', error: 'กลุ่มนี้ยังไม่เผยแพร่ตารางเดือนนี้ — บันทึกการแลกไม่ได้' });
       if (body.pubAt !== curPub) return json_({ ok: false, code: 'stale', error: 'Admin เผยแพร่ตารางใหม่แล้ว — กด ⟳ ดึงล่าสุด แล้วแลกเวรใหม่ (ถ้ายังขึ้นอีกให้รีเฟรชหน้าเว็บ)' });
       var sh = swapsSheet_(ss);
@@ -51,9 +81,13 @@ function doPost(e) {
       for (var i = 1; i < vals.length; i++) {
         if (normYm_(vals[i][0]) === swYm && String(vals[i][1]) === String(body.staffId)) matchRows.push(i + 1);
       }
-      for (var mr = matchRows.length - 1; mr >= 0; mr--) sh.deleteRow(matchRows[mr]);
       // cells ว่าง = ขายเวรออกหมดเดือน (ตั้งใจ) ต้องเก็บไว้ · pubAt เก็บเป็น JSON กันชีตแปลงเวลาแบบไทยเป็น Date
-      sh.appendRow([swYm, String(body.staffId), JSON.stringify(body.cells || {}), body.byName || '', new Date().toISOString(), JSON.stringify(curPub)]);
+      var swRow = [swYm, String(body.staffId), JSON.stringify(body.cells || {}), body.byName || '', new Date().toISOString(), JSON.stringify(curPub)];
+      if (matchRows.length) {
+        sh.getRange(matchRows[0], 1, 1, 6).setValues([swRow]);                               // ทับแถวเดิม (เร็วกว่าลบแล้วต่อท้าย)
+        for (var mr = matchRows.length - 1; mr >= 1; mr--) sh.deleteRow(matchRows[mr]);      // เผื่อมีแถวซ้ำค้างจากของเก่า
+      } else sh.appendRow(swRow);
+      cacheDrop_();
       return json_({ ok: true });
     }
     return json_({ ok: false, error: 'unknown action' });
@@ -68,11 +102,18 @@ function doGet(e) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     if (e && e.parameter && e.parameter.mode === 'data') {
+      var fresh = e.parameter.fresh === '1';   // ปุ่ม ⟳ บังคับดึงสด ข้ามแคช
+      if (!fresh) {
+        var hit = cacheGet_();
+        if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+      }
       var data = getData_(ss) || {};
       migrateBadKeys_(data);
       attachSwapData_(ss, data);      // แนบ swapOverlay (สร้างสดจาก SWAPS)
       restoreBaseForSwapped_(data);   // admin เห็นต้นฉบับ: คืนช่องที่ยังปนเปื้อน (schedules==แลก) = published
-      return json_({ ok: true, data: data });
+      var out = JSON.stringify({ ok: true, data: data });
+      cachePut_(out);
+      return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
     }
     return json_({ ok: true, staff: (getData_(ss) || {}).staff || [] });
   } catch (err) { return json_({ ok: false, error: String(err) }); }
@@ -80,13 +121,8 @@ function doGet(e) {
 
 // ---- เขียนเฉพาะส่วนที่แก้ (partial) ----
 function applyPartial_(ss, body) {
-  if (body.sections) Object.keys(body.sections).forEach(function (sec) {
-    if (SECTION_FIELDS[sec]) saveSection_(ss, sec, body.sections[sec]);
-  });
-  if (body.staff) {
-    (body.staff.upsert || []).forEach(function (p) { if (p && p.id) upsertStaff_(ss, p); });
-    (body.staff.remove || []).forEach(function (id) { deleteStaff_(ss, id); });
-  }
+  if (body.sections) saveSections_(ss, body.sections);
+  if (body.staff) applyStaff_(ss, body.staff);
 }
 
 // ---- DATA sheet (แยกหมวด key→value รายแถว · value ใหญ่ chunk หลายแถว key เดียวกัน) ----
@@ -110,11 +146,45 @@ function setData_(ss, data) {
 }
 // เขียนเฉพาะหมวดเดียว — ลบแถวเก่าของ key นี้ แล้วเขียนใหม่ (หมวดอื่นไม่แตะ)
 function saveSection_(ss, sec, value) {
+  var o = {}; o[sec] = value; saveSections_(ss, o);
+}
+// เขียนหลายหมวดพร้อมกัน: อ่าน 1 ครั้ง → เขียน 1 ครั้ง (เดิมลบทีละแถวทีละหมวด แต่ละ deleteRow คือ 1 คำสั่งช้า ๆ)
+function saveSections_(ss, sections) {
+  var keys = Object.keys(sections || {}).filter(function (k) { return SECTION_FIELDS[k]; });
+  if (!keys.length) return;
   var sh = dataSheet_(ss), last = sh.getLastRow();
   var vals = last ? sh.getRange(1, 1, last, 2).getValues() : [];
-  for (var i = vals.length - 1; i >= 0; i--) { if (String(vals[i][0]) === sec) sh.deleteRow(i + 1); }
-  var rows = chunkRows_(sec, value);
-  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, 2).setValues(rows);
+  var at = {};                                          // หมวด → เลขแถวที่ใช้อยู่
+  for (var i = 0; i < vals.length; i++) {
+    var k0 = String(vals[i][0] || '');
+    if (k0) (at[k0] = at[k0] || []).push(i);
+  }
+  var made = {}, inPlace = true;
+  keys.forEach(function (k) {
+    made[k] = chunkRows_(k, sections[k]);
+    var rowsAt = at[k];
+    if (!rowsAt || rowsAt.length !== made[k].length) { inPlace = false; return; }
+    for (var j = 1; j < rowsAt.length; j++) if (rowsAt[j] !== rowsAt[j - 1] + 1) { inPlace = false; return; }
+  });
+  if (inPlace) {                                        // ปกติ: จำนวนแถวเท่าเดิม → ทับเฉพาะแถวของหมวดนั้น
+    keys.forEach(function (k) { sh.getRange(at[k][0] + 1, 1, made[k].length, 2).setValues(made[k]); });
+    return;
+  }
+  var drop = {}; keys.forEach(function (k) { drop[k] = 1; });
+  var rows = [];
+  for (var m = 0; m < vals.length; m++) {
+    var k1 = String(vals[m][0] || '');
+    if (!k1 || drop[k1]) continue;                      // หมวดที่กำลังเขียนใหม่ = ทิ้งของเดิม
+    rows.push([vals[m][0], vals[m][1]]);
+  }
+  keys.forEach(function (k) { rows = rows.concat(made[k]); });
+  writeRows_(sh, rows, last, 2);
+}
+// เขียนทับตั้งแต่แถว 1 แล้วล้างเฉพาะแถวที่เหลือท้าย — ไม่มีจังหวะที่ชีตว่างเปล่า
+function writeRows_(sh, rows, prevLast, cols) {
+  if (rows.length) sh.getRange(1, 1, rows.length, cols).setValues(rows);
+  var extra = (prevLast || sh.getLastRow()) - rows.length;
+  if (extra > 0) sh.getRange(rows.length + 1, 1, extra, cols).clearContent();
 }
 // อ่านทั้งชุด → ประกอบกลับเป็น data object เดิม · รองรับฟอร์แมตเก่า (blob เซลล์เดียว/หลายเซลล์คอลัมน์ A)
 function getData_(ss) {
@@ -132,6 +202,14 @@ function getData_(ss) {
   Object.keys(byKey).forEach(function (sec) { var v; try { v = JSON.parse(byKey[sec]); } catch (e) { v = null; } if (v && typeof v === 'object') for (var f in v) data[f] = v[f]; });
   data.staff = readStaff_(ss);
   return data;
+}
+// ทำครั้งเดียวตลอดอายุสคริปต์ (จำไว้ใน ScriptProperties) — สั่งซ้ำได้เองด้วย cleanupNow()
+function ensureReady_(ss) {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('ss_ready') === '1') return;
+  ensureSectioned_(ss);
+  cleanupSheets_(ss);
+  props.setProperty('ss_ready', '1');
 }
 // ฟอร์แมตเก่า (blob) → เขียนใหม่แบบแยกหมวด + เคลียร์ชีตที่ไม่ใช้ (ครั้งเดียวตอนบันทึก/เผยแพร่ครั้งแรกหลังอัปเดต)
 function ensureSectioned_(ss) {
@@ -185,6 +263,41 @@ function writeStaff_(ss, staff) {
   (staff || []).forEach(function (p) { if (p && p.id) rows.push([String(p.id), JSON.stringify(p)]); });
   sh.getRange(1, 1, rows.length, 2).setValues(rows);
 }
+// เพิ่ม/แก้/ลบบุคลากรทั้งชุดในรอบเดียว: อ่าน 1 ครั้ง → เขียน 1 ครั้ง
+function applyStaff_(ss, staff) {
+  var ups = (staff && staff.upsert) || [], rem = (staff && staff.remove) || [];
+  if (!ups.length && !rem.length) return;
+  var sh = staffSheet_(ss), vals = sh.getDataRange().getValues();
+  if (!vals.length) vals = [['staffId', 'data']];
+  var idx = {};
+  for (var i = 1; i < vals.length; i++) idx[String(vals[i][0] || '')] = i;
+  var idx0 = idx, base = vals.length;
+  ups.forEach(function (p) {
+    if (!p || !p.id) return;
+    var id = String(p.id), row = idx[id];
+    if (row) vals[row][1] = JSON.stringify(p);
+    else { vals.push([id, JSON.stringify(p)]); idx[id] = vals.length - 1; }
+  });
+  if (!rem.length) {                                    // ไม่มีการลบ = ไม่ต้องเรียงชีตใหม่
+    var add = [];
+    ups.forEach(function (p) {
+      if (!p || !p.id) return;
+      var row = idx0[String(p.id)];
+      if (row) sh.getRange(row + 1, 2).setValue(JSON.stringify(p));
+      else add.push([String(p.id), JSON.stringify(p)]);
+    });
+    if (add.length) sh.getRange(base + 1, 1, add.length, 2).setValues(add);
+    return;
+  }
+  var gone = {}; rem.forEach(function (id) { gone[String(id)] = 1; });
+  var out = [vals[0]];
+  for (var j = 1; j < vals.length; j++) {
+    var sid = String(vals[j][0] || '');
+    if (!sid || gone[sid]) continue;
+    out.push([sid, vals[j][1]]);
+  }
+  writeRows_(sh, out, sh.getLastRow(), 2);
+}
 function upsertStaff_(ss, p) {
   var sh = staffSheet_(ss), vals = sh.getDataRange().getValues();
   for (var i = 1; i < vals.length; i++) { if (String(vals[i][0]) === String(p.id)) { sh.getRange(i + 1, 2).setValue(JSON.stringify(p)); return; } }
@@ -234,6 +347,28 @@ function buildSwapOverlay_(ss, data) {
   return out;
 }
 function attachSwapData_(ss, data) { if (!data) return; data.swapOverlay = buildSwapOverlay_(ss, data); data.swapLog = {}; }
+// อ่านเฉพาะหมวดที่ต้องการ: ดึงคอลัมน์คีย์ก่อน (เล็ก) แล้วค่อยหยิบเฉพาะแถวของหมวดนั้น
+// (เดิมดึงทั้งชีตรวมก้อน schedules/pubsched หลักแสนตัวอักษร ทั้งที่ต้องการแค่ meta ไม่กี่ร้อยไบต์)
+function readSectionFast_(ss, sec) {
+  var sh = ss.getSheetByName('DATA'); if (!sh) return {};
+  var last = sh.getLastRow(); if (last < 1) return {};
+  var keys = sh.getRange(1, 1, last, 1).getValues(), str = '';
+  for (var i = 0; i < last; i++) {
+    if (String(keys[i][0]) !== sec) continue;
+    str += (sh.getRange(i + 1, 2).getValue() || '');
+  }
+  try { return JSON.parse(str) || {}; } catch (e) { return {}; }
+}
+function staffPosFast_(ss, id) {
+  var sh = ss.getSheetByName('STAFF'); if (!sh) return '';
+  var last = sh.getLastRow(); if (last < 2) return '';
+  var ids = sh.getRange(1, 1, last, 1).getValues();
+  for (var i = 1; i < last; i++) {
+    if (String(ids[i][0]) !== String(id)) continue;
+    try { return JSON.parse(sh.getRange(i + 1, 2).getValue() || '{}').pos || ''; } catch (e) { return ''; }
+  }
+  return '';
+}
 function readSection_(ss, sec) {
   var sh = ss.getSheetByName('DATA'); if (!sh || sh.getLastRow() < 1) return {};
   var vals = sh.getRange(1, 1, sh.getLastRow(), 2).getValues(), str = '';

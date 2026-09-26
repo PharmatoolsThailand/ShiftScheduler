@@ -53,6 +53,7 @@ const UI = {
 
     // ---- Schedule tab: toggle [ตารางเวร | ลงเวร Back Office] then blocks per position ----
     boardMode: (typeof localStorage !== 'undefined' && localStorage.getItem('ss_boardMode') === 'bo') ? 'bo' : 'shift',
+    origPos: {},   // กลุ่มไหนกำลังดูตารางต้นฉบับอยู่ (สลับแยกกันรายกลุ่ม)
     setBoardMode(mode) {
         this.boardMode = (mode === 'bo') ? 'bo' : 'shift';
         try { localStorage.setItem('ss_boardMode', this.boardMode); } catch (e) { /* ignore */ }
@@ -255,14 +256,21 @@ const UI = {
     posBlock(pos) {
         const staff = Schedule.staffForPos(pos.id);
         const markers = Schedule.markersForPos(pos.id);
-        const body = staff.length
-            ? this.buildScheduleTable(pos.id, staff)
-            : `<p class="pos-empty">ยังไม่มีรายชื่อตำแหน่งนี้ — เพิ่มที่แท็บ “บุคลากร”</p>`;
-        return `<div class="content-box pos-block" data-pos="${pos.id}">
+        const orig = App.isStaff() && !!this.origPos[pos.id];   // สลับดูต้นฉบับเฉพาะกลุ่มนี้
+        let body;
+        if (!staff.length) body = `<p class="pos-empty">ยังไม่มีรายชื่อตำแหน่งนี้ — เพิ่มที่แท็บ “บุคลากร”</p>`;
+        else if (orig) {                                        // อ่านจาก publishedSchedules แล้วปิดทันที กันหลุดไปโดนส่วนอื่น
+            App.viewPublished = true;
+            try { body = this.buildScheduleTable(pos.id, staff); }
+            finally { App.viewPublished = false; }
+        } else body = this.buildScheduleTable(pos.id, staff);
+        return `<div class="content-box pos-block${orig ? ' board-orig' : ''}" data-pos="${pos.id}">
             <div class="pos-inner">
                 <div class="pos-head">
                     <h2>${this.esc(pos.name)} <span class="pos-sub">${this.monthTitle()}</span></h2>
                     <div class="pos-actions no-print">
+                        ${App.isStaff() ? `<button class="pos-orig${orig ? ' active' : ''}" data-pos="${pos.id}" type="button"
+                            title="สลับดูตารางที่เผยแพร่ ก่อนมีการแลกเวร">👁 ตารางต้นฉบับ</button>` : ''}
                         <div class="draft-tabs admin-only" title="สุ่มเปรียบเทียบ 3 ร่างของตำแหน่งนี้ (วันลา+เวรที่ปักหมุด ใช้ร่วมทุกร่าง)">
                             ${[1, 2, 3].map(n => `<button class="draft-tab${App.activeDraftNum(pos.id) === n ? ' active' : ''}" data-pos="${pos.id}" data-draft="${n}" type="button">ร่าง ${n}</button>`).join('')}
                         </div>
@@ -280,7 +288,9 @@ const UI = {
                     </div>
                 </div>
                 <div class="pos-status no-print">${this.posStatus(pos)}</div>
-                <span class="table-hint no-print">คลิกช่อง = เลือกเวร (ใส่ได้ 2) · ดับเบิลคลิกชื่อ = แก้ไข${App.isAdmin() ? ' · คลิกหัววันที่ = เพิ่ม/ลบวันหยุด' : ''} · <span class="hint-wk">เสาร์-อาทิตย์</span> <span class="hint-hol">วันหยุด</span> (ชี้ดูชื่อวันหยุด)</span>
+                <span class="table-hint no-print">${orig
+                ? '👁 <b>ตารางต้นฉบับที่เผยแพร่</b>'
+                : `คลิกช่อง = เลือกเวร (ใส่ได้ 2) · ดับเบิลคลิกชื่อ = แก้ไข${App.isAdmin() ? ' · คลิกหัววันที่ = เพิ่ม/ลบวันหยุด' : ''} · <span class="hint-wk">เสาร์-อาทิตย์</span> <span class="hint-hol">วันหยุด</span> (ชี้ดูชื่อวันหยุด)`}</span>
                 ${body}
                 <div class="legend-bar no-print">
                     <span class="legend-label">เครื่องหมาย:</span>

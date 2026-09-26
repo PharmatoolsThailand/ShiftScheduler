@@ -19,19 +19,41 @@ const Auth = {
     // ---- network helpers: retry + backoff so transient failures / server-busy don't lose data ----
     _delay(ms) { return new Promise(r => setTimeout(r, ms)); },
 
+    // Google ล่มชั่วคราวจะตอบหน้าเว็บ "ไม่พบเพจ / เปิดไฟล์ไม่ได้ในเวลานี้" กลับมาพร้อมสถานะ 200
+    // ไม่ใช่ JSON — ต้องจับเองไม่งั้นแอปจะคิดว่าสำเร็จแล้วไปพังตอนแปลงข้อมูล
+    GET_TIMEOUT: 20000,
+    POST_TIMEOUT: 45000,
+    HEDGE_MS: 5000,           // เส้นแรกเงียบเกินเท่านี้ = ยิงเส้นสำรองแข่ง (ปกติ Google ตอบใน 3-5 วิ)
+    _isHtml(text) { return !text || (text.charAt(0) !== '{' && text.charAt(0) !== '['); },
+    // ยิงแบบมีเพดานเวลา — Google ค้างทีเป็นนาที ตัดจบแล้วยิงใหม่เร็วกว่ารอ
+    async _fetchTimed(url, opt, ms) {
+        const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timer = ctl ? setTimeout(() => ctl.abort(), ms) : null;
+        try {
+            const res = await fetch(url, ctl ? Object.assign({ signal: ctl.signal }, opt) : opt);
+            return { res, text: await res.text() };
+        } catch (e) {
+            throw (e && e.name === 'AbortError')
+                ? new Error('Google ไม่ตอบภายใน ' + Math.round(ms / 1000) + ' วินาที')
+                : e;
+        } finally { if (timer) clearTimeout(timer); }
+    },
+
     async postJson(body, tries) {
         tries = tries || 3;
         let lastErr = 'ไม่ทราบสาเหตุ';
         for (let i = 0; i < tries; i++) {
             try {
-                const res = await fetch(this.getUrl(), {
+                const r = await this._fetchTimed(this.getUrl(), {
                     method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify(body)
-                });
-                const json = await res.json().catch(() => null);
+                }, this.POST_TIMEOUT);
+                let json = null;
+                if (!this._isHtml(r.text)) { try { json = JSON.parse(r.text); } catch (e) { json = null; } }
                 if (json && json.ok) return json;
                 if (json && json.code) return json;   // server ปฏิเสธโดยเจตนา (เช่น ตารางเผยแพร่ใหม่แล้ว) — ยิงซ้ำก็ไม่ผ่าน
-                lastErr = (json && json.error) || ('HTTP ' + res.status);
+                lastErr = (json && json.error)
+                    || (this._isHtml(r.text) ? 'ฝั่ง Google ขัดข้องชั่วคราว' : ('HTTP ' + r.res.status));
             } catch (e) { lastErr = e.message; }
             if (i < tries - 1) await this._delay(500 * (i + 1) + Math.random() * 300);   // backoff + jitter
         }
@@ -42,6 +64,7 @@ const Auth = {
     applyRole() {
         document.body.classList.toggle('role-admin', App.isAdmin());
         document.body.classList.toggle('role-staff', App.isStaff());
+        document.body.classList.toggle('role-report', App.isReport());
         // เจ้าหน้าที่ไม่ใช้ระบบร่าง — ล้าง activeDraft ที่อาจค้างจากเวอร์ชันก่อน (กันแก้เวรลง store ร่างผิด)
         if (App.isStaff() && App.data.activeDraft && Object.keys(App.data.activeDraft).length) { App.data.activeDraft = {}; App.save(); }
         const gate = UI.el('loginGate'), bar = UI.el('userBar');
@@ -56,6 +79,8 @@ const Auth = {
 
         if (App.isAdmin()) {
             UI.el('userWho').textContent = '🛠️ ผู้จัดตารางเวร (Admin)';
+        } else if (App.isReport()) {
+            UI.el('userWho').textContent = '📊 เจ้าหน้าที่สรุปเวร';
         } else {
             const s = App.currentStaff(), p = s && App.getPosition(s.pos);
             UI.el('userWho').textContent = '👤 ' + (s ? s.name : '?') + (p ? ` · ${p.name}` : '');
@@ -72,6 +97,7 @@ const Auth = {
 
     // stored admin-password hash from the best source (local data, else published preview)
     storedAdminPass() { return App.data.adminPass || (this._preview && this._preview.adminPass) || ''; },
+    storedReportPass() { return App.data.reportPass || (this._preview && this._preview.reportPass) || ''; },
 
     renderPublishStatus() {
         const el = UI.el('publishStatus');
@@ -96,36 +122,55 @@ const Auth = {
         return (this._preview && this._preview.positions && this._preview.positions.length) ? this._preview : App.data;
     },
 
+    // รายชื่อมาถึงทีหลังต้องไม่รีเซ็ตสิ่งที่ผู้ใช้เลือกไว้ — วาดใหม่เฉพาะตอนรายชื่อเปลี่ยนจริง แล้วคืนค่าที่เลือก
+    gatePick: { pos: '', name: '' },
+    rememberGatePick() {
+        const p = UI.el('loginPos'), n = UI.el('loginName');
+        if (p && p.value) this.gatePick.pos = p.value;
+        if (n && n.value) this.gatePick.name = n.value;
+    },
+    _fillSel(sel, html, want) {
+        if (!sel) return;
+        if (sel.innerHTML === html) return;            // เหมือนเดิม = ไม่ต้องวาดใหม่ (ไม่กระพริบ ไม่หลุดตัวเลือก)
+        const cur = want || sel.value;
+        sel.innerHTML = html;
+        if (cur && [].some.call(sel.options, o => o.value === cur)) sel.value = cur;
+    },
+
     fillGateStaff() {
         const src = this.gateData();
         const posSel = UI.el('loginPos'), nameSel = UI.el('loginName');
         if (!src.positions || !src.positions.length) {
-            posSel.innerHTML = '<option value="">— ยังไม่มีตำแหน่ง —</option>';
-            nameSel.innerHTML = '';
+            this._fillSel(posSel, '<option value="">— ยังไม่มีตำแหน่ง —</option>');
+            this._fillSel(nameSel, '');
             return;
         }
-        posSel.innerHTML = src.positions.map(p => `<option value="${p.id}">${UI.esc(p.name)}</option>`).join('');
-        this.fillGateNames();
+        this._fillSel(posSel, src.positions.map(p => `<option value="${p.id}">${UI.esc(p.name)}</option>`).join(''), this.gatePick.pos);
+        this.fillGateNames(true);
     },
 
-    fillGateNames() {
+    fillGateNames(keep) {
         const src = this.gateData();
         const nameSel = UI.el('loginName');
         const pos = UI.el('loginPos').value;
         const staff = (src.staff || []).filter(s => s.pos === pos);   // คน "ไม่ลงเวร" ยังเข้าระบบมาแลกเวรได้ (ธงนี้มีผลแค่ตัวสุ่ม)
-        nameSel.innerHTML = staff.length
+        const html = staff.length
             ? staff.map(s => `<option value="${s.id}">${UI.esc(s.name)}</option>`).join('')
             : '<option value="">— ไม่มีรายชื่อในตำแหน่งนี้ —</option>';
+        this._fillSel(nameSel, html, keep ? this.gatePick.name : '');
+        if (!keep) this.gatePick.name = nameSel.value || '';   // ผู้ใช้เปลี่ยนตำแหน่งเอง = เริ่มเลือกชื่อใหม่
     },
 
     async loadGatePreview() {
         const msg = UI.el('loginMsg');
         if (!this.validUrl()) { msg.textContent = 'ใส่ลิงก์ Apps Script (.../exec) ก่อน'; return; }
-        msg.textContent = 'กำลังดึงรายชื่อ...';
+        const hasLocal = (App.data.staff || []).length > 0;
+        msg.textContent = hasLocal ? 'กำลังอัปเดตรายชื่อ... (เลือกชื่อแล้วเข้าสู่ระบบได้เลย)' : 'กำลังดึงรายชื่อ...';
         try {
             const data = await this.fetchPublished();
             if (!data) { msg.textContent = 'ยังไม่มีตารางที่เผยแพร่ — ให้ Admin เผยแพร่ก่อน'; return; }
             this._preview = data;
+            this.rememberGatePick();     // กันตัวเลือกที่ผู้ใช้เพิ่งกดหลุดตอนเติมรายชื่อชุดใหม่
             this.fillGateStaff();
             this.updateAdminHint();
             msg.textContent = data.published ? 'เลือกชื่อแล้วกดเข้าสู่ระบบ' : '⏳ ตารางยังไม่เผยแพร่ (เข้าได้แต่จะยังไม่เห็นเวร)';
@@ -134,18 +179,53 @@ const Auth = {
 
     // fetch the published blob WITHOUT overwriting local App.data (retries on transient failure)
     // cache-buster + no-store: บังคับดึงสดทุกครั้ง กัน proxy/บราวเซอร์ cache ตอบข้อมูลเก่า (เวรที่พึ่งแลกจะไม่หาย)
-    async fetchPublished(tries) {
+    // fresh = บังคับให้ฝั่ง Google อ่านชีตใหม่ (ข้ามแคช 60 วินาที) — ใช้ตอนกดปุ่ม ⟳ เท่านั้น
+    async _getOnce(url, fresh) {
+        const u = url + (url.includes('?') ? '&' : '?') + 'mode=data' + (fresh ? '&fresh=1' : '')
+            + '&_=' + Date.now() + Math.random().toString(36).slice(2, 7);
+        const r = await this._fetchTimed(u, { method: 'GET', cache: 'no-store' }, this.GET_TIMEOUT);
+        if (!r.res.ok) throw new Error('HTTP ' + r.res.status);
+        if (this._isHtml(r.text)) throw new Error('Google ส่งหน้าเว็บกลับมาแทนข้อมูล (ฝั่ง Google ขัดข้องชั่วคราว)');
+        const json = JSON.parse(r.text);
+        if (!json || !json.ok || !json.data) return null;
+        return typeof json.data === 'string' ? JSON.parse(json.data) : json.data;
+    },
+
+    // Google ช้าเป็นราย request ไม่ได้ช้าทั้งระบบ → เส้นแรกเงียบเกิน HEDGE_MS ก็ยิงอีกเส้นแข่ง เอาอันที่ถึงก่อน
+    // (อ่านอย่างเดียว ยิงซ้ำไม่กระทบข้อมูล · ใช้กับการบันทึกไม่ได้)
+    _raceGet(url, fresh) {
+        return new Promise((resolve, reject) => {
+            let done = false, pending = 0, timer = null;
+            const finish = (ok, v) => {
+                if (done) return;
+                done = true;
+                if (timer) clearTimeout(timer);
+                ok ? resolve(v) : reject(v);
+            };
+            const launch = () => {
+                pending++;
+                this._getOnce(url, fresh).then(
+                    d => finish(true, d),
+                    e => { pending--; if (!pending) finish(false, e); }
+                );
+            };
+            launch();
+            timer = setTimeout(() => {
+                if (done) return;
+                this.setRefreshStatus('Google ตอบช้า — ยิงเส้นสำรองแข่ง...', '');
+                launch();
+            }, this.HEDGE_MS);
+        });
+    },
+
+    async fetchPublished(tries, fresh) {
         tries = tries || 3;
         const url = this.getUrl();
         let lastErr;
         for (let i = 0; i < tries; i++) {
-            try {
-                const u = url + (url.includes('?') ? '&' : '?') + 'mode=data&_=' + Date.now();
-                const res = await fetch(u, { method: 'GET', cache: 'no-store' });
-                const json = await res.json();
-                if (!json || !json.ok || !json.data) return null;
-                return typeof json.data === 'string' ? JSON.parse(json.data) : json.data;
-            } catch (e) { lastErr = e; if (i < tries - 1) await this._delay(500 * (i + 1)); }
+            if (i) this.setRefreshStatus(`กำลังดึงข้อมูล... (ครั้งที่ ${i + 1}/${tries})`, '');
+            try { return await this._raceGet(url, fresh); }
+            catch (e) { lastErr = e; if (i < tries - 1) await this._delay(400 * (i + 1)); }
         }
         throw lastErr || new Error('ดึงข้อมูลไม่สำเร็จ');
     },
@@ -157,8 +237,10 @@ const Auth = {
         if (!id) { UI.el('loginMsg').textContent = 'เลือกชื่อก่อน'; return; }
         App.setSession('staff', id);   // ตั้ง role ก่อน loadFrom เพื่อให้ applySwapOverlay สร้างตารางบุคลากรถูก
         // adopt the published schedule only if it actually has data (don't wipe local names)
-        if (this._preview && this._preview.staff && this._preview.staff.length) App.loadFrom(this._preview);
+        const ready = this._preview && this._preview.staff && this._preview.staff.length;
+        if (ready) App.loadFrom(this._preview);
         this.afterLogin();
+        if (!ready && this.validUrl()) this.refresh();   // เข้าระบบก่อนข้อมูลมาถึง → ดึงต่อให้เลย ไม่ต้องกด ⟳ เอง
     },
 
     afterLogin() { this.applyRole(); UI.render(); },
@@ -224,7 +306,7 @@ const Auth = {
     // ---- manual save (admin): back up ALL working data (staff/ตั้งค่า/วันลา/ตาราง) to the Sheet
     //      WITHOUT publishing — action 'saveData' writes only the DATA blob, no readable sheets → nothing leaks ----
     async pushSave() {
-        if (!App.isAdmin()) return;
+        if (!App.isAdmin() && !App.isReport()) return;   // หน้าสรุปเวรบันทึกได้เฉพาะหมวด report (dirtyPush ส่งเฉพาะที่แก้)
         if (!this.validUrl()) { alert('ตั้งค่าลิงก์ Google Sheet ก่อน (แท็บ ⚙️ ตั้งค่าเวร)'); return; }
         App.save();
         if (App.hasBaseline()) {   // ไม่มีอะไรเปลี่ยน → ไม่ต้องยิง (ประหยัด)
@@ -311,7 +393,7 @@ const Auth = {
         if (btn) { btn.classList.add('loading'); btn.disabled = true; }
         this.setRefreshStatus('กำลังดึงข้อมูล...', '');
         try {
-            const data = await this.fetchPublished();
+            const data = await this.fetchPublished(3, true);   // ปุ่ม ⟳ = ต้องได้ของสดเสมอ
             if (!data) { this.setRefreshStatus('ยังไม่มีตารางที่เผยแพร่', 'err'); return; }
             App.loadFrom(data);
             this._unsavedSwap = false;
@@ -322,7 +404,7 @@ const Auth = {
             localStorage.setItem('ss_lastFetch', now);
             this.setRefreshStatus('ข้อมูลล่าสุด: ' + this.fmtFetchTime(now), 'ok');
         } catch (e) {
-            this.setRefreshStatus('ดึงไม่สำเร็จ — ลองใหม่', 'err');
+            this.setRefreshStatus('ดึงไม่สำเร็จ (' + e.message + ') — ยังใช้ข้อมูลในเครื่องได้ กด ⟳ ลองใหม่', 'err');
         } finally {
             if (btn) { btn.classList.remove('loading'); btn.disabled = false; }
         }

@@ -30,7 +30,9 @@
     UI.el('loginAdminBtn').addEventListener('click', submitAdminLogin);
     UI.el('adminPass').addEventListener('keydown', e => { if (e.key === 'Enter') submitAdminLogin(); });
     UI.el('loginStaffBtn').addEventListener('click', () => Auth.loginStaff());
-    UI.el('loginPos').addEventListener('change', () => Auth.fillGateNames());
+    UI.el('loginPos').addEventListener('change', () => { Auth.gatePick.pos = UI.el('loginPos').value; Auth.fillGateNames(); });
+    UI.el('loginName').addEventListener('change', () => { Auth.gatePick.name = UI.el('loginName').value; });
+    if (App.isReport()) App.logout();   // session ของหน้าสรุปเวร (report.html) ใช้กับหน้านี้ไม่ได้
     UI.el('logoutBtn').addEventListener('click', () => Auth.logout());
     UI.el('refreshBtn').addEventListener('click', () => Auth.refresh());
     UI.el('saveSettingsBtn').addEventListener('click', () => Auth.pushSave());
@@ -163,6 +165,8 @@
 
     container.addEventListener('click', e => {
         // toggle: ตารางเวร ↔ ลงเวร Back Office
+        const po = e.target.closest('.pos-orig');
+        if (po) { UI.origPos[po.dataset.pos] = !UI.origPos[po.dataset.pos]; UI.renderScheduleTab(); return; }
         const bt = e.target.closest('.board-toggle-btn');
         if (bt) { e.stopPropagation(); UI.setBoardMode(bt.dataset.mode); return; }
         const bosv = e.target.closest('.bo-save');
@@ -192,7 +196,7 @@
         const boCell = e.target.closest('td.bo-cell');
         if (boCell) { UI.openBoPopover(boCell); e.stopPropagation(); return; }
         const cell = e.target.closest('td.cell');
-        if (cell) { UI.openCellPopover(cell); e.stopPropagation(); }
+        if (cell && !cell.closest('.pos-block.board-orig')) { UI.openCellPopover(cell); e.stopPropagation(); }   // ตารางต้นฉบับ = ดูอย่างเดียว
     });
 
     // --- Cell popover actions ---

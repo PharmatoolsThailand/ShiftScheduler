@@ -17,7 +17,9 @@ const ReportData = {
         return day => { const v = src[day]; return Array.isArray(v) ? v.slice() : (v ? [v] : []); };
     },
 
-    build(posId) {
+    build(groupKey) {
+        const grp = App.parseGroupKey(groupKey);
+        const posId = grp.posId;
         const year = App.data.year, month = App.data.month;
         const ymKey = App.ymKey(year, month);
         const days = Schedule.daysInMonth(year, month);
@@ -34,12 +36,12 @@ const ReportData = {
         const cfgCache = { mk: {}, bo: {} };
         const cfgOf = (m, isBo) => {
             const box = isBo ? cfgCache.bo : cfgCache.mk;
-            return box[m.id] || (box[m.id] = App.reportMark(posId, m, isBo));
+            return box[m.id] || (box[m.id] = App.reportMark(groupKey, m, isBo));
         };
         const add = (row, d, txt) => { row.cells[d] = (row.cells[d] ? row.cells[d] + '/' : '') + txt; };
 
         const published = App.posPublished(posId, ymKey);
-        (published ? Schedule.staffForPos(posId) : []).forEach(s => {
+        (published ? App.reportStaffFor(posId, grp.type) : []).forEach(s => {
             const read = this.cellReader(ymKey, s.id);
             const nRow = { id: s.id, name: s.name, cells: {}, count: 0, amount: 0, _r: new Set() };
             const sRow = { id: s.id, name: s.name, cells: {}, count: 0, amount: 0, _r: new Set() };
@@ -90,7 +92,7 @@ const ReportData = {
 
         const sum = (rows, f) => rows.reduce((a, r) => a + (r[f] || 0), 0);
         return {
-            posId, posName: pos ? pos.name : '',
+            groupKey, type: grp.type, posId, posName: App.reportGroupName(groupKey),
             unitName: (App.data.unit || '').trim() || (pos ? pos.name : ''),   // ชื่อหน่วยงานบนหัวแบบฟอร์ม
             year, month, monthName: Schedule.MONTH_NAMES[month - 1], ymKey, days, dayInfo,
             published,
