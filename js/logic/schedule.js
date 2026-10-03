@@ -99,6 +99,8 @@ const Schedule = {
             return (sp && (sp.posFirst === posId || sp.posSecond === posId)) ? sp : null;
         };
         const required = this.markersForPos(posId).filter(m => {
+            // x ไม่เตือน: ระบบวางให้เองคู่กับ ด อยู่แล้ว · หายได้โดยตั้งใจเมื่อแลกเวรเอา smc/บส มาขึ้นแทน
+            if (App.isNoAfternoonMarker(m)) return false;
             if (!this.markerRequiredOn(m, cat, dow)) return false;
             const sp = shareOf(m);
             if (!sp) return true;                      // ไม่ได้แชร์กับกลุ่มนี้ = เวรปกติของกลุ่มนี้

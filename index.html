@@ -21,13 +21,15 @@
 
             <div id="userBar" class="app-bar-actions" hidden>
                 <span id="publishStatus" class="publish-status"></span>
-                <span id="swapStatus" class="publish-status"></span>
-                <span id="refreshStatus" class="refresh-status"></span>
-                <div id="adminPublish" class="admin-publish" hidden>
-                    <button id="saveSettingsBtn" class="btn-secondary" type="button" title="บันทึกบุคลากร / ตั้งค่าเวร / วันลา ขึ้น Google Sheet (ไม่เผยแพร่ให้เจ้าหน้าที่)">💾 บันทึกการตั้งค่า</button>
+                <div id="barTools" class="bar-tools">
+                    <span id="swapStatus" class="publish-status"></span>
+                    <span id="refreshStatus" class="refresh-status"></span>
+                    <div id="adminPublish" class="admin-publish" hidden>
+                        <button id="saveSettingsBtn" class="btn-secondary" type="button" title="บันทึกบุคลากร / ตั้งค่าเวร / วันลา ขึ้น Google Sheet (ไม่เผยแพร่ให้เจ้าหน้าที่)">💾 บันทึกการตั้งค่า</button>
+                    </div>
+                    <button id="saveSwapBtn" class="btn-primary" type="button" hidden title="บันทึกการแลกเวรของคุณขึ้น Google Sheet"><span class="btn-ic">💾</span> บันทึกการแลกเวร</button>
+                    <button id="refreshBtn" class="btn-secondary" type="button" title="ดึงข้อมูลล่าสุดจาก Google Sheet"><span class="rfr-ic">⟳</span> ดึงล่าสุด</button>
                 </div>
-                <button id="saveSwapBtn" class="btn-primary" type="button" hidden title="บันทึกการแลกเวรของคุณขึ้น Google Sheet">💾 บันทึกการแลกเวร</button>
-                <button id="refreshBtn" class="btn-secondary" type="button" title="ดึงข้อมูลล่าสุดจาก Google Sheet"><span class="rfr-ic">⟳</span> ดึงล่าสุด</button>
                 <div class="menu-wrap">
                     <button id="appMenuBtn" class="menu-btn" type="button" title="เพิ่มเติม">⋯</button>
                     <div id="appMenu" class="menu-pop" hidden>
@@ -309,6 +311,8 @@
     <script src="js/logic/report-form.js"></script>
     <script src="js/logic/report-data.js"></script>
     <script src="js/ui-handler.js"></script>
+    <script src="js/ui-floathead.js"></script>
+    <script src="js/ui-printsheet.js"></script>
     <script src="js/ui-settings.js"></script>
     <script src="js/auth.js"></script>
     <script src="js/randomizer.js"></script>

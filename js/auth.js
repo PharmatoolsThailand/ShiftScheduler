@@ -21,10 +21,13 @@ const Auth = {
 
     // Google ล่มชั่วคราวจะตอบหน้าเว็บ "ไม่พบเพจ / เปิดไฟล์ไม่ได้ในเวลานี้" กลับมาพร้อมสถานะ 200
     // ไม่ใช่ JSON — ต้องจับเองไม่งั้นแอปจะคิดว่าสำเร็จแล้วไปพังตอนแปลงข้อมูล
-    GET_TIMEOUT: 20000,
+    GET_TIMEOUT: 25000,       // เพดานต่อ 1 เส้น
     POST_TIMEOUT: 45000,
-    HEDGE_MS: 2500,           // เส้นแรกเงียบเกินเท่านี้ = ยิงเส้นสำรองแข่ง (วัดจริงหลังใส่แคช: ปกติ 1.2-1.5 วิ)
-    HEDGE_MAX: 3,             // ยิงแข่งได้ถึงเท่านี้เส้น แล้วยิงเพิ่มทุก HEDGE_MS จนกว่าจะมีเส้นใดตอบ
+    RACE_MS: 30000,           // เพดานรวมต่อการดึง 1 ครั้ง — เกินนี้คือฝั่ง Google ค้างจริง บอกผู้ใช้ให้กดใหม่ดีกว่าลากไปเป็นนาที (ข้อมูลในเครื่องยังใช้งานได้ปกติ)
+    HEDGE_MS: 4000,           // เส้นแรกเงียบเกินเท่านี้ = ยิงเส้นสำรองแข่ง (วัดจริงผ่านแคช: กลาง 1.3-2.2 วิ · p90 3.8 วิ)
+    HEDGE_MAX: 2,             // ยิงแข่งแค่ 2 เส้น — จังหวะที่ Google ค้าง ทุกเส้นค้างพร้อมกัน และการตัดทิ้งไม่ได้หยุดงานฝั่งเขา ยิงเยอะยิ่งทบคิวให้ช้าลง
+    LINE_MAX: 5,              // เพดานเส้นต่อการดึง 1 ครั้ง (รวมเส้นที่ยิงแทนเส้นที่ล้มเร็ว)
+    LINE_MIN_LEFT: 3000,      // ยิงเส้นใหม่แทนเส้นที่ล้มเมื่อเหลือเวลามากพอให้เส้นใหม่วิ่งจบ
     _isHtml(text) { return !text || (text.charAt(0) !== '{' && text.charAt(0) !== '['); },
     // ยิงแบบมีเพดานเวลา — Google ค้างทีเป็นนาที ตัดจบแล้วยิงใหม่เร็วกว่ารอ
     async _fetchTimed(url, opt, ms) {
@@ -179,10 +182,10 @@ const Auth = {
     },
 
     // fetch the published blob WITHOUT overwriting local App.data (retries on transient failure)
-    // cache-buster + no-store: บังคับดึงสดทุกครั้ง กัน proxy/บราวเซอร์ cache ตอบข้อมูลเก่า (เวรที่พึ่งแลกจะไม่หาย)
-    // fresh = บังคับให้ฝั่ง Google อ่านชีตใหม่ (ข้ามแคช 60 วินาที) — ใช้ตอนกดปุ่ม ⟳ เท่านั้น
-    async _getOnce(url, fresh) {
-        const u = url + (url.includes('?') ? '&' : '?') + 'mode=data' + (fresh ? '&fresh=1' : '')
+    // cache-buster + no-store: กัน proxy/บราวเซอร์ cache ตอบข้อมูลเก่า (เวรที่พึ่งแลกจะไม่หาย)
+    // ฝั่ง Google ตอบจากแคชที่ประทับเลขเวอร์ชันข้อมูลไว้ — มีคนบันทึก เวอร์ชันเปลี่ยน แคชถูกทิ้งเอง จึงไม่ต้องสั่งข้ามแคช
+    async _getOnce(url) {
+        const u = url + (url.includes('?') ? '&' : '?') + 'mode=data'
             + '&_=' + Date.now() + Math.random().toString(36).slice(2, 7);
         const r = await this._fetchTimed(u, { method: 'GET', cache: 'no-store' }, this.GET_TIMEOUT);
         if (!r.res.ok) throw new Error('HTTP ' + r.res.status);
@@ -194,20 +197,29 @@ const Auth = {
 
     // Google ช้าเป็นราย request ไม่ได้ช้าทั้งระบบ → เส้นแรกเงียบเกิน HEDGE_MS ก็ยิงอีกเส้นแข่ง เอาอันที่ถึงก่อน
     // (อ่านอย่างเดียว ยิงซ้ำไม่กระทบข้อมูล · ใช้กับการบันทึกไม่ได้)
-    _raceGet(url, fresh) {
+    _raceGet(url) {
         return new Promise((resolve, reject) => {
-            let done = false, pending = 0, lines = 0, timer = null;
+            let done = false, pending = 0, lines = 0, timer = null, deadline = null;
+            const t0 = Date.now();
             const finish = (ok, v) => {
                 if (done) return;
                 done = true;
                 if (timer) clearTimeout(timer);
+                if (deadline) clearTimeout(deadline);
                 ok ? resolve(v) : reject(v);
             };
+            deadline = setTimeout(() => finish(false, new Error('ฝั่ง Google ค้างนานผิดปกติ')), this.RACE_MS);
             const launch = () => {
                 pending++; lines++;
-                this._getOnce(url, fresh).then(
+                this._getOnce(url).then(
                     d => finish(true, d),
-                    e => { pending--; if (!pending) finish(false, e); }
+                    e => {
+                        pending--;
+                        if (done) return;
+                        // Google ตอบหน้า error กลับมาเร็ว ๆ (ไม่ใช่ JSON) บ่อย — ยังมีเวลาเหลือก็ยิงเส้นใหม่แทนทันที
+                        if (lines < this.LINE_MAX && Date.now() - t0 < this.RACE_MS - this.LINE_MIN_LEFT) return launch();
+                        if (!pending) finish(false, e);
+                    }
                 );
                 if (lines < this.HEDGE_MAX) timer = setTimeout(() => { if (!done) hedge(); }, this.HEDGE_MS);
             };
@@ -219,17 +231,7 @@ const Auth = {
         });
     },
 
-    async fetchPublished(tries, fresh) {
-        tries = tries || 3;
-        const url = this.getUrl();
-        let lastErr;
-        for (let i = 0; i < tries; i++) {
-            if (i) this.setRefreshStatus(`กำลังดึงข้อมูล... (ครั้งที่ ${i + 1}/${tries})`, '');
-            try { return await this._raceGet(url, fresh); }
-            catch (e) { lastErr = e; if (i < tries - 1) await this._delay(400 * (i + 1)); }
-        }
-        throw lastErr || new Error('ดึงข้อมูลไม่สำเร็จ');
-    },
+    fetchPublished() { return this._raceGet(this.getUrl()); },
 
     loginAdmin() { App.setSession('admin', null); this.afterLogin(); },
 
@@ -394,7 +396,7 @@ const Auth = {
         if (btn) { btn.classList.add('loading'); btn.disabled = true; }
         this.setRefreshStatus('กำลังดึงข้อมูล...', '');
         try {
-            const data = await this.fetchPublished(3, true);   // ปุ่ม ⟳ = ต้องได้ของสดเสมอ
+            const data = await this.fetchPublished();
             if (!data) { this.setRefreshStatus('ยังไม่มีตารางที่เผยแพร่', 'err'); return; }
             App.loadFrom(data);
             this._unsavedSwap = false;

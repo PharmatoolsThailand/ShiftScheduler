@@ -43,6 +43,8 @@ body {
 .app-brand span { font-size: 13px; color: var(--text-muted); font-weight: 500; }
 .app-bar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 .app-bar-actions button { white-space: nowrap; }
+/* กล่องรวมสถานะ+ปุ่ม — จอใหญ่โปร่งใส (เรียงเหมือนไม่มีกล่อง) · มือถือฉพาะเจ้าหน้าที่ กลายเป็นแถบล่าง */
+.bar-tools { display: contents; }
 
 .main-container { max-width: 1700px; margin: 0 auto; padding: 18px 24px 48px; }
 
@@ -150,6 +152,11 @@ button { font-family: inherit; cursor: pointer; border: none; border-radius: var
 .table-title { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; margin-bottom: 14px; }
 .table-title h2 { margin: 0; font-size: 18px; color: var(--primary); font-weight: 700; }
 .table-hint { font-size: 13px; color: var(--text-muted); line-height: 1.55; }
+/* หัวคอลัมน์วันที่แบบลอย (จอแคบ) — ดู js/ui-floathead.js */
+.float-head { position: fixed; z-index: 35; overflow: hidden; pointer-events: none; box-shadow: 0 3px 8px rgba(15, 23, 42, .16); }
+.float-head table { border-collapse: collapse; table-layout: fixed; }
+.float-head thead th { position: static; }
+.float-head thead th.staff-col { position: sticky; left: 0; z-index: 2; }
 .hint-wk { background: var(--weekend-bg); padding: 1px 6px; border-radius: 4px; color: var(--text); }
 .hint-hol { background: var(--holiday-bg); padding: 1px 6px; border-radius: 4px; color: var(--holiday-head); font-weight: 600; }
 
@@ -357,7 +364,15 @@ input.mk-inp[type="checkbox"] { width: auto; transform: scale(1.2); cursor: poin
 .pos-orig.active { background: var(--secondary); border-color: var(--secondary); color: #fff; }
 .board-orig .cell { cursor: default; }
 .board-orig .cell:hover { outline: none; }
-.board-orig .pos-inner { box-shadow: inset 4px 0 0 var(--secondary); padding-left: 12px; }
+/* โหมดดูตารางต้นฉบับ: แทนช่องเดิมทั้งหมด ไม่ขยับและไม่มีแถบข้าง — บอกด้วยลายน้ำแทน */
+.board-orig .pos-inner { position: relative; }
+.board-orig .pos-inner::before {
+    content: 'ตารางต้นฉบับที่เผยแพร่';
+    position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+    z-index: 8; pointer-events: none; white-space: nowrap; text-align: center;
+    font-size: clamp(22px, 7.5vw, 92px); font-weight: 800; letter-spacing: 2px;
+    color: rgba(13, 148, 136, .17);
+}
 .weekend { background: var(--weekend-bg); }
 .holiday { background: var(--holiday-bg); }
 
@@ -424,6 +439,7 @@ th.total-col { background: #0a655a; }
 .pos-state.ok { color: #047857; background: #ecfdf5; border: 1px solid #6ee7b7; }
 .pos-state.draft { color: #b45309; background: #fffbeb; border: 1px solid #fcd34d; }
 .pos-state-note { font-size: 12.5px; color: var(--text-muted); }
+.pos-status-top { margin: 0; }   /* อยู่ในแถวปุ่มมุมขวาบน ไม่ต้องมีระยะห่างของตัวเอง */
 .modal-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .modal-spacer { flex: 1; }
 
@@ -741,6 +757,53 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
 .mk-modal-hint { font-size: 12.5px; color: var(--text-muted); margin: 10px 0 6px; }
 
 /* ---- Mobile (โทรศัพท์): ย่อ layout + ตารางเลื่อนซ้าย-ขวา ล็อกคอลัมน์ชื่อ ---- */
+
+/* ---- หน้าแลกเวร (เจ้าหน้าที่): สเกลเล็กลงทั้งหน้า — ใช้ทุกความกว้าง ไม่ใช่เฉพาะมือถือ
+     (หน้าแอดมินไม่แตะ — เครื่องมือเยอะกว่ามาก ต้องการปุ่มใหญ่) ---- */
+.role-staff .tab-nav { display: none; }            /* มีแท็บเดียว ไม่ต้องมีแถบ */
+.role-staff #publishStatus { display: none; }      /* สรุปการเผยแพร่รวมทุกกลุ่ม = ของแอดมิน */
+
+.role-staff .app-bar-row { padding: 8px 20px; gap: 12px; }
+.role-staff .app-brand { font-size: 15px; }
+.role-staff .app-brand span { font-size: 11.5px; }
+.role-staff .month-arrow { padding: 0 10px; font-size: 12px; }
+.role-staff .month-nav select,
+.role-staff .month-nav input { padding: 6px 8px; font-size: 13px; }
+.role-staff .month-nav #monthSelect { min-width: 104px; }
+.role-staff .month-nav #yearInput { width: 70px; }
+/* ปุ่มบนแถบสูงเท่ากันทุกปุ่ม (ไอคอนข้างในทำให้ความสูงเพี้ยนกันได้) */
+.role-staff .app-bar-actions button { padding: 6px 12px; font-size: 13px; min-height: 34px; }
+.role-staff .app-bar-actions #refreshBtn .rfr-ic,
+.role-staff .app-bar-actions #saveSwapBtn .btn-ic { line-height: 1; }
+.role-staff .app-bar-actions .menu-btn { padding: 5px 10px; font-size: 15px; }
+.role-staff .refresh-status, .role-staff .publish-status { font-size: 11.5px; }
+
+.role-staff .board-toggle { padding: 2px; border-radius: 7px; margin-bottom: 10px; }
+.role-staff .board-toggle-btn { padding: 5px 12px; font-size: 12.5px; }
+
+.role-staff .content-box { padding: 12px 14px 14px; border-radius: 10px; margin-bottom: 12px; }
+.role-staff .pos-head { margin-bottom: 2px; gap: 8px; }
+.role-staff .pos-head h2 { font-size: 16px; }
+.role-staff .pos-sub { font-size: 12px; }
+.role-staff .pos-status { gap: 6px; margin: 0 0 4px; }
+.role-staff .pos-state { font-size: 11.5px; padding: 1px 8px; }
+.role-staff .pos-state-note { font-size: 11.5px; }
+.role-staff .pos-orig { padding: 5px 10px; font-size: 12px; }
+.role-staff .pos-actions .menu-btn { padding: 4px 9px; font-size: 14px; }
+.role-staff .table-hint { font-size: 11.5px; line-height: 1.5; }
+.role-staff .legend-bar { gap: 8px; margin: 10px 0 2px; }
+.role-staff .legend-label { font-size: 11px; }
+.role-staff .legend { gap: 8px; }
+.role-staff .legend-item { font-size: 11px; }
+.role-staff .legend-item .mk-chip { min-width: 16px; height: 16px; }
+
+.role-staff .schedule-table { font-size: 12.5px; }
+.role-staff .staff-col { width: 168px; }
+.role-staff .staff-name { font-size: 12.5px; }
+.role-staff .staff-role { font-size: 10px; }
+.role-staff .day-col .dnum { font-size: 12px; }
+.role-staff .day-col .dow { font-size: 9.5px; }
+
 @media (max-width: 680px) {
     body { font-size: 15px; }
     .main-container { padding: 10px 8px 32px; }
@@ -768,6 +831,70 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
     .pos-pairmode select { flex: 1; min-width: 0; }
     .wp-toggle { margin-left: auto; }
     .month-nav #monthSelect { min-width: 90px; }
+
+    /* ---- มุมมองเจ้าหน้าที่บนมือถือ: ทุกอย่างรวบในหัวบรรทัดเดียว ปุ่มเหลือแค่ไอคอน ---- */
+    .role-staff .app-brand { display: none; }                 /* ชื่อแอปไม่จำเป็นบนจอเล็ก */
+    .role-staff .app-bar-actions { width: auto; gap: 6px; }   /* ปุ่มทั้งหมดอยู่แถวเดียวกับเดือน */
+    /* nowrap: จอแคบให้บีบช่องเดือนแทนการดันปุ่มตกบรรทัด (หัวต้องเป็นแถวเดียวเสมอ) */
+    .role-staff .app-bar-row { padding: 6px 10px; gap: 8px; flex-wrap: nowrap; }
+
+    /* ปุ่มบันทึก/ดึงล่าสุด = ไอคอนล้วน อยู่ติดกับ ⋯ (font-size:0 ซ่อนข้อความ — ไอคอนกำหนดขนาดเอง) */
+    .role-staff .app-bar-actions { flex: 0 0 auto; }
+    /* ช่องเดือนยืดหดได้ — ไม่งั้นปุ่มจะโดนดันตกไปบรรทัดที่สอง */
+    .role-staff .month-nav { flex: 0 1 auto; min-width: 0; gap: 4px; }
+    .role-staff .month-nav #monthSelect { flex: 0 1 auto; min-width: 0; }
+    .role-staff .month-nav #yearInput { flex: 0 0 auto; width: 58px; }
+    /* ซ่อนลูกศรเพิ่ม/ลดของช่องตัวเลข — กินที่จนเลขปีโดนตัด และบนมือถือกดยากอยู่แล้ว */
+    .role-staff .month-nav #yearInput::-webkit-outer-spin-button,
+    .role-staff .month-nav #yearInput::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .role-staff .app-bar-actions #saveSwapBtn,
+    .role-staff .app-bar-actions #refreshBtn,
+    .role-staff .app-bar-actions .menu-btn {
+        font-size: 0; padding: 0; min-width: 38px; height: 38px;
+        display: inline-flex; align-items: center; justify-content: center;
+    }
+    .role-staff .app-bar-actions #saveSwapBtn .btn-ic,
+    .role-staff .app-bar-actions #refreshBtn .rfr-ic { font-size: 17px; line-height: 1; }
+    .role-staff .app-bar-actions .menu-btn { font-size: 17px; }
+
+    /* สถานะบนมือถือ — ไม่กินที่บนหัว:
+       ปกติ = ไม่แสดง · มีการแก้ค้าง = จุดส้มบนปุ่ม 💾 · ผิดพลาด = แถบเต็มกว้างใต้หัว (สำคัญ ต้องเห็นแน่) */
+    .role-staff #swapStatus:not(.err),
+    .role-staff #refreshStatus:not(.err) { display: none; }
+    .role-staff #swapStatus.err,
+    .role-staff #refreshStatus.err {
+        position: fixed; left: 0; right: 0; top: var(--appbar-h, 50px); z-index: 45;
+        padding: 5px 10px; font-size: 11px; line-height: 1.35; white-space: normal;
+        background: #fef2f2; border-bottom: 1px solid #fecaca;
+    }
+    .role-staff #saveSwapBtn { position: relative; }
+    .role-staff #swapStatus.warn ~ #saveSwapBtn::after {   /* ยังไม่ได้บันทึก */
+        content: ''; position: absolute; top: 4px; right: 4px;
+        width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 2px #fff;
+    }
+
+
+    /* ลดขนาดตัวหนังสือทั้งหน้าให้พอดีกับจอ */
+    .role-staff { font-size: 13.5px; }
+    .role-staff .month-arrow { padding: 0 9px; font-size: 11px; }
+    .role-staff .month-nav select,
+    .role-staff .month-nav input { padding: 5px 7px; font-size: 12.5px; }
+    .role-staff .board-toggle { margin-bottom: 8px; }
+    .role-staff .board-toggle-btn { padding: 5px 10px; font-size: 12px; }
+    .role-staff .content-box { padding: 10px 10px 12px; }
+    .role-staff .pos-head h2 { font-size: 15px; }
+    .role-staff .pos-sub { font-size: 11.5px; }
+    .role-staff .pos-state { font-size: 11px; }
+    .role-staff .pos-orig { padding: 4px 8px; font-size: 11.5px; }
+    .role-staff .pos-actions .menu-btn { padding: 4px 8px; font-size: 13px; height: auto; min-width: 0; }
+    .role-staff .table-hint { font-size: 11px; }
+    .role-staff .legend-label, .role-staff .legend-item { font-size: 10.5px; }
+    .role-staff .schedule-table { font-size: 12px; }
+    .role-staff .staff-col { width: 148px; }
+    .role-staff .staff-name { font-size: 12px; }
+    .role-staff .staff-role { font-size: 9.5px; }
+    .role-staff .day-col .dnum { font-size: 11.5px; }
+    .role-staff .day-col .dow { font-size: 9px; }
     .subtab-btn { padding: 8px 12px; font-size: 13px; }
 
     /* แท็บ: เลื่อนแนวนอนได้ ไม่ตัดขึ้นบรรทัดใหม่ */
@@ -776,6 +903,17 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
 
     .pos-head h2 { font-size: 16px; }
     .pos-sub { display: block; font-size: 12px; }
+    .role-staff .pos-sub { display: inline; }   /* เดือนอยู่ต่อท้ายชื่อกลุ่ม ไม่ขึ้นบรรทัดใหม่ */
+    /* หัวการ์ดต้องจบในแถวเดียว: ชื่อกลุ่มหดได้+ตัดด้วย … · ปุ่มเหลือไอคอนล้วน */
+    .role-staff .pos-head { flex-wrap: nowrap; gap: 6px; }
+    .role-staff .pos-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .role-staff .pos-actions { flex-wrap: nowrap; flex: 0 0 auto; }
+    .role-staff .pos-orig { font-size: 0; padding: 0 9px; min-height: 30px; display: inline-flex; align-items: center; }
+    .role-staff .pos-orig .btn-ic { font-size: 14px; line-height: 1; }
+    .role-staff .pos-actions { gap: 5px; margin-left: auto; }
+    .role-staff .pos-status-top .pos-state { font-size: 10.5px; padding: 1px 7px; }
+    .role-staff .pos-print.menu-btn { padding: 0 9px; font-size: 14px; min-height: 30px;
+        display: inline-flex; align-items: center; justify-content: center; }
     .pos-actions button { padding: 5px 9px; font-size: 12px; }
     .board-toggle-btn { padding: 7px 12px; font-size: 13px; }
 
@@ -956,6 +1094,54 @@ body:not(.printing-paper) .ppr-lb:hover { background: #fffbeb; box-shadow: 0 0 0
         -webkit-print-color-adjust: exact; print-color-adjust: exact;
     }
     .table-title h2 { font-size: 13px; }
+}
+
+
+/* ---- ใบพิมพ์ตารางเวร A4 แนวนอน (js/ui-printsheet.js) — สร้างตอนกดพิมพ์ ไม่แสดงบนจอ ---- */
+#printSheet { display: none; }
+.sch-sheet {
+    width: var(--pw, 283mm); height: var(--ph, 196mm); overflow: hidden;
+    background: #fff; color: #000;
+    font-family: 'THSarabunNew', 'TH Sarabun New', 'TH SarabunPSK', sans-serif;
+    font-feature-settings: 'locl' 0, 'lnum' 1;
+}
+.sch-head { text-align: center; line-height: 1.25; }
+.sch-h0 { font-size: 15pt; }
+.sch-h1 { font-size: 17pt; font-weight: 700; }
+.sch-h2 { font-size: 14pt; }
+.sch-table { width: 100%; margin-top: 2mm; border-collapse: collapse; table-layout: fixed; font-size: var(--fs); }
+.sch-table th, .sch-table td {
+    height: var(--rowh); padding: 0; border: 0.4px solid #000;
+    text-align: center; line-height: 1.05; overflow: hidden; word-break: keep-all;
+}
+.sch-table th { font-weight: 400; font-size: calc(var(--fs) * .88); }
+.sch-table th.nm, .sch-table th.ix, .sch-table th.sm { font-size: calc(var(--fs) * .8); }
+.sch-table td.nm { padding-left: 1.5mm; text-align: left; white-space: nowrap; }
+.sch-table td.ix, .sch-table td.sm { font-size: calc(var(--fs) * .85); }
+.sch-table .dy.s2 { font-size: calc(var(--fs) * .78); }
+.sch-table .dy.s3 { font-size: calc(var(--fs) * .58); letter-spacing: -.2pt; }
+.sch-table .off { background: #d9d9d9; }          /* เสาร์-อาทิตย์ + วันหยุดราชการ */
+.sch-table td.off { background: #f0f0f0; }
+.sch-table td.lv { background: #e4e4e4; }
+.sch-table td.lv i { font-style: normal; font-size: calc(var(--fs) * .6); color: #555; }
+.sch-table .d-und { text-decoration: underline; text-decoration-thickness: .4pt; text-underline-offset: .5pt; }
+.sch-table .d-cir, .sch-table .d-box { display: inline-block; padding: 0 .3mm; border: .4px solid #000; line-height: 1; }
+.sch-table .d-cir { border-radius: 50%; }
+.sch-legend { margin-top: 3mm; font-size: 10.5pt; line-height: 1.7; }
+.sch-legend b { margin-right: 3mm; font-weight: 700; }
+.sch-legend span { display: inline-block; margin-right: 6mm; white-space: nowrap; }
+.sch-legend i { font-style: normal; font-weight: 700; }   /* สัญลักษณ์หนา + มี = คั่น — ไม่ใส่กรอบเพราะจะชนกับเครื่องหมายแบบกรอบ (แอดมิท) */
+
+/* ---- พิมพ์ใบตารางเวร (กด 🖨 → body.printing-sheet) ---- */
+@media print {
+    body.printing-sheet > *:not(#printSheet) { display: none !important; }
+    body.printing-sheet #printSheet { display: block; }
+    body.printing-sheet .sch-sheet {
+        width: 283mm; height: 196mm;
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+        break-after: page; page-break-after: always;
+    }
+    body.printing-sheet .sch-sheet:last-child { break-after: auto; page-break-after: auto; }
 }
 
 /* ---- พิมพ์กระดาษสรุปเวร (กดปุ่ม 🖨️ ในแท็บสรุปเวร → body.printing-paper) ---- */

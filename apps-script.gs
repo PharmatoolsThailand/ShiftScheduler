@@ -19,14 +19,31 @@ var SECTION_FIELDS = {
 };
 var CH = 45000;   // ≤45000 ตัวอักษร/เซลล์ (ต่ำกว่าลิมิต Google Sheet 50000) — ค่าใหญ่ chunk หลายแถว key เดียวกัน
 var CACHE_KEY = 'ssdata';
-var CACHE_TTL = 60;      // วินาที — ล้างทันทีทุกครั้งที่มีการบันทึก/เผยแพร่/แลกเวร จึงไม่ค้างข้อมูลเก่า
+var CACHE_TTL = 21600;   // 6 ชม. (เพดาน CacheService) — ความถูกต้องคุมด้วยเลขเวอร์ชันข้อมูล ไม่ใช่เวลาหมดอายุ
 var CACHE_CH = 90000;    // ≤100000 ตัวอักษร/คีย์ (ลิมิต CacheService)
+var VER_KEY = 'dataVer';
+
+// เลขเวอร์ชันข้อมูล — เปลี่ยนทุกครั้งที่เขียนชีต · แคชที่ประทับเวอร์ชันไม่ตรง = ใช้ไม่ได้ ต้องอ่านชีตใหม่
+// เดิมกันข้อมูลเก่าด้วย TTL 60 วิ ซึ่งยังพลาดได้ (บันทึกคาบเกี่ยวกับที่อีกเครื่องกำลังอ่าน) → เว็บจึงต้องสั่ง fresh=1
+// ทุกครั้ง = อ่านชีตจริงทุกรอบ ซึ่งเป็นรอบที่ Google ค้างบ่อย · มีเวอร์ชันแล้วเชื่อแคชได้ 100%
+function dataVer_() {
+  try {
+    var p = PropertiesService.getScriptProperties(), v = p.getProperty(VER_KEY);
+    if (!v) { v = String(Date.now()); p.setProperty(VER_KEY, v); }
+    return v;
+  } catch (e) { return ''; }   // อ่านเวอร์ชันไม่ได้ = ไม่ใช้แคชเลย (ช้าแต่ไม่เสี่ยงได้ของเก่า)
+}
+function bumpVer_() {
+  try { PropertiesService.getScriptProperties().setProperty(VER_KEY, String(Date.now()) + Math.random().toString(36).slice(2, 6)); } catch (e) { /* ignore */ }
+}
 
 // คำตอบก้อนเต็มยาวเกิน 1 คีย์ → หั่นเก็บหลายคีย์ + คีย์ _n บอกจำนวนชิ้น (ชิ้นไหนหายไป = ถือว่าไม่มีแคช)
-function cacheGet_() {
+function cacheGet_(ver) {
   try {
-    var c = CacheService.getScriptCache(), n = Number(c.get(CACHE_KEY + '_n') || 0);
-    if (!n) return null;
+    if (!ver) return null;
+    var c = CacheService.getScriptCache(), head = String(c.get(CACHE_KEY + '_n') || '').split('|');
+    var n = Number(head[0] || 0);
+    if (!n || head[1] !== ver) return null;   // ไม่มีแคช หรือแคชเป็นของข้อมูลรุ่นก่อน
     var keys = [];
     for (var i = 0; i < n; i++) keys.push(CACHE_KEY + '_' + i);
     var got = c.getAll(keys), out = '';
@@ -38,11 +55,12 @@ function cacheGet_() {
     return out;
   } catch (e) { return null; }
 }
-function cachePut_(str) {
+function cachePut_(str, ver) {
   try {
+    if (!ver) return;
     var c = CacheService.getScriptCache(), map = {}, n = 0;
     for (var i = 0; i < str.length; i += CACHE_CH) { map[CACHE_KEY + '_' + n] = str.substr(i, CACHE_CH); n++; }
-    map[CACHE_KEY + '_n'] = String(n);
+    map[CACHE_KEY + '_n'] = String(n) + '|' + ver;   // ประทับเวอร์ชันที่อ่านไว้ "ก่อน" เริ่มอ่านชีต → ถ้ามีคนบันทึกคาบเกี่ยว แคชก้อนนี้จะถูกทิ้งเอง
     c.putAll(map, CACHE_TTL);
   } catch (e) { /* แคชพังก็แค่ช้าลง ไม่ให้กระทบการทำงาน */ }
 }
@@ -66,6 +84,7 @@ function doPost(e) {
       }
       if (body.action === 'publish' && body.swapReset && body.swapReset.ym && body.swapReset.staffIds)
         clearSwapOverlay_(ss, body.swapReset.ym, body.swapReset.staffIds);
+      bumpVer_();
       cacheDrop_();
       return json_({ ok: true });
     }
@@ -87,6 +106,7 @@ function doPost(e) {
         sh.getRange(matchRows[0], 1, 1, 6).setValues([swRow]);                               // ทับแถวเดิม (เร็วกว่าลบแล้วต่อท้าย)
         for (var mr = matchRows.length - 1; mr >= 1; mr--) sh.deleteRow(matchRows[mr]);      // เผื่อมีแถวซ้ำค้างจากของเก่า
       } else sh.appendRow(swRow);
+      bumpVer_();
       cacheDrop_();
       return json_({ ok: true });
     }
@@ -102,9 +122,10 @@ function doGet(e) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     if (e && e.parameter && e.parameter.mode === 'data') {
-      var fresh = e.parameter.fresh === '1';   // ปุ่ม ⟳ บังคับดึงสด ข้ามแคช
+      var fresh = e.parameter.fresh === '1';   // ข้ามแคช — ไว้ตรวจสอบด้วยมือเท่านั้น เว็บไม่ใช้แล้ว
+      var ver = dataVer_();
       if (!fresh) {
-        var hit = cacheGet_();
+        var hit = cacheGet_(ver);
         if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
       }
       var data = getData_(ss) || {};
@@ -112,7 +133,7 @@ function doGet(e) {
       attachSwapData_(ss, data);      // แนบ swapOverlay (สร้างสดจาก SWAPS)
       restoreBaseForSwapped_(data);   // admin เห็นต้นฉบับ: คืนช่องที่ยังปนเปื้อน (schedules==แลก) = published
       var out = JSON.stringify({ ok: true, data: data });
-      cachePut_(out);
+      cachePut_(out, ver);
       return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
     }
     return json_({ ok: true, staff: (getData_(ss) || {}).staff || [] });
@@ -226,6 +247,7 @@ function cleanupNow() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   ensureSectioned_(ss);   // ถ้ายังเป็น blob → แยกหมวด (ถ้าแยกแล้วข้าม)
   cleanupSheets_(ss);     // ลบ SWAPLOG/บุคลากร/เผยแพร่·/แลกเปลี่ยน· ทิ้ง
+  bumpVer_(); cacheDrop_();   // แก้ชีตด้วยมือ/สั่งจาก editor ก็ต้องทำให้แคชตกรุ่น (แคชอยู่ได้ 6 ชม.)
   var left = ss.getSheets().map(function (s) { return s.getName(); }).join(', ');
   return 'เสร็จ · เหลือชีต: ' + left;
 }

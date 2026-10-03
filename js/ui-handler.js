@@ -7,6 +7,12 @@ const UI = {
         if (!v) return '';
         return /^\d{4}-\d\d-\d\dT/.test(v) ? new Date(v).toLocaleString('th-TH') : v;
     },
+    // วันที่สั้น (ตัดเวลาออก) — ป้ายสถานะของเจ้าหน้าที่ต้องแชร์แถวเดียวกับชื่อกลุ่ม
+    fmtDay(v) {
+        if (!v) return '';
+        if (!/^\d{4}-\d\d-\d\dT/.test(v)) return String(v).split(' ')[0];
+        return new Date(v).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+    },
 
     markerInner(m) {
         const t = this.esc(m.text || '');
@@ -76,6 +82,8 @@ const UI = {
 
     renderScheduleTab() {
         this.syncAppBarHeight();
+        // หัวลอยจอแคบ — สร้างใหม่หลังตารางถูกวาด (หน้าสรุปเวรไม่ได้โหลดไฟล์นี้ และไม่มีตารางเวร)
+        if (typeof FloatHead !== 'undefined') setTimeout(() => FloatHead.build(), 0);
         const c = this.el('scheduleContainer');
         const toggle = this.boardToggle();
         if (this.boardMode === 'bo') {   // back office = ไม่กรองตามการเผยแพร่ (ตารางแยก บุคลากรลงเอง)
@@ -256,9 +264,18 @@ const UI = {
     // บรรทัดสถานะใต้ชื่อกลุ่ม — บอกตรง ๆ ว่าเจ้าหน้าที่เห็นตารางนี้แล้วหรือยัง
     posStatus(pos) {
         const when = this.fmtTime(((App.data.publishedPos && App.data.publishedPos[App.currentKey()]) || {})[pos.id]);
-        if (App.posPublished(pos.id))
-            return `<span class="pos-state ok">✓ เผยแพร่แล้ว${when ? ' · ' + when : ''}</span><span class="pos-state-note">เจ้าหน้าที่เห็นตารางนี้และแลกเวรได้</span>`;
-        return `<span class="pos-state draft">● ฉบับร่าง</span><span class="pos-state-note">ยังไม่เผยแพร่ — เจ้าหน้าที่ยังไม่เห็นตารางนี้</span>`;
+        // คำอธิบายท้ายป้ายเขียนถึงแอดมิน — เจ้าหน้าที่เห็นแค่ป้ายสถานะก็พอ
+        if (App.posPublished(pos.id)) {
+            // เจ้าหน้าที่: ป้ายสั้น เหลือแค่วันที่ (เวลาเต็มอยู่ใน title) — จะได้อยู่แถวเดียวกับชื่อกลุ่มได้
+            if (App.isStaff()) {
+                const day = this.fmtDay(((App.data.publishedPos && App.data.publishedPos[App.currentKey()]) || {})[pos.id]);
+                return `<span class="pos-state ok" title="เผยแพร่เมื่อ ${when}">✓ เผยแพร่${day ? ' ' + day : ''}</span>`;
+            }
+            return `<span class="pos-state ok">✓ เผยแพร่แล้ว${when ? ' · ' + when : ''}</span>`
+                + `<span class="pos-state-note">เจ้าหน้าที่เห็นตารางนี้และแลกเวรได้</span>`;
+        }
+        return `<span class="pos-state draft">● ฉบับร่าง</span>`
+            + `<span class="pos-state-note">${App.isStaff() ? 'ยังแลกเวรไม่ได้' : 'ยังไม่เผยแพร่ — เจ้าหน้าที่ยังไม่เห็นตารางนี้'}</span>`;
     },
 
     posBlock(pos) {
@@ -277,15 +294,17 @@ const UI = {
                 <div class="pos-head">
                     <h2>${this.esc(pos.name)} <span class="pos-sub">${this.monthTitle()}</span></h2>
                     <div class="pos-actions no-print">
-                        ${App.isStaff() ? `<button class="pos-orig${orig ? ' active' : ''}" data-pos="${pos.id}" type="button"
-                            title="สลับดูตารางที่เผยแพร่ ก่อนมีการแลกเวร">👁 ตารางต้นฉบับ</button>` : ''}
+                        ${App.isStaff() ? `<span class="pos-status pos-status-top no-print">${this.posStatus(pos)}</span>
+                        <button class="pos-orig${orig ? ' active' : ''}" data-pos="${pos.id}" type="button"
+                            title="สลับดูตารางที่เผยแพร่ ก่อนมีการแลกเวร"><span class="btn-ic">👁</span> ตารางต้นฉบับ</button>
+                        <button class="pos-print menu-btn" data-pos="${pos.id}" type="button" title="พิมพ์ตารางนี้">🖨</button>` : ''}
                         <div class="draft-tabs admin-only" title="สุ่มเปรียบเทียบ 3 ร่างของตำแหน่งนี้ (วันลา+เวรที่ปักหมุด ใช้ร่วมทุกร่าง)">
                             ${[1, 2, 3].map(n => `<button class="draft-tab${App.activeDraftNum(pos.id) === n ? ' active' : ''}" data-pos="${pos.id}" data-draft="${n}" type="button">ร่าง ${n}</button>`).join('')}
                         </div>
                         <button class="pos-random btn-primary admin-only" data-pos="${pos.id}" type="button">🎲 สุ่มเวร</button>
                         <button class="pos-save btn-secondary admin-only" data-pos="${pos.id}" type="button" title="บันทึกงานขึ้น Google Sheet (ไม่เผยแพร่ให้เจ้าหน้าที่)">💾 บันทึก</button>
                         <button class="pos-publish admin-only${App.posPublished(pos.id) ? ' is-pub' : ''}" data-pos="${pos.id}" type="button" title="${App.posPublished(pos.id) ? 'กดเพื่อเผยแพร่ซ้ำ (ทับของเดิม)' : 'เผยแพร่กลุ่มนี้ให้เจ้าหน้าที่ดู'}">${App.posPublished(pos.id) ? '✓ เผยแพร่แล้ว' : '🌐 เผยแพร่'}</button>
-                        <div class="menu-wrap">
+                        <div class="menu-wrap admin-only">
                             <button class="menu-btn pos-menu-btn" type="button" title="เพิ่มเติม">⋯</button>
                             <div class="menu-pop" hidden>
                                 <button class="menu-item pos-print" data-pos="${pos.id}" type="button">🖨 พิมพ์ตารางนี้</button>
@@ -295,10 +314,9 @@ const UI = {
                         </div>
                     </div>
                 </div>
-                <div class="pos-status no-print">${this.posStatus(pos)}</div>
-                <span class="table-hint no-print">${orig
-                ? '👁 <b>ตารางต้นฉบับที่เผยแพร่</b>'
-                : `คลิกช่อง = เลือกเวร (ใส่ได้ 2) · ดับเบิลคลิกชื่อ = แก้ไข${App.isAdmin() ? ' · คลิกหัววันที่ = เพิ่ม/ลบวันหยุด' : ''} · <span class="hint-wk">เสาร์-อาทิตย์</span> <span class="hint-hol">วันหยุด</span> (ชี้ดูชื่อวันหยุด)`}</span>
+                ${App.isStaff() ? '' : `<div class="pos-status no-print">${this.posStatus(pos)}</div>`}
+                ${orig || App.isStaff() ? ''
+                : `<span class="table-hint no-print">คลิกช่อง = เลือกเวร (ใส่ได้ 2) · ดับเบิลคลิกชื่อ = แก้ไข${App.isAdmin() ? ' · คลิกหัววันที่ = เพิ่ม/ลบวันหยุด' : ''} · <span class="hint-wk">เสาร์-อาทิตย์</span> <span class="hint-hol">วันหยุด</span> (ชี้ดูชื่อวันหยุด)</span>`}
                 ${body}
                 <div class="legend-bar no-print">
                     <span class="legend-label">เครื่องหมาย:</span>
@@ -372,14 +390,10 @@ const UI = {
         return `<td class="cell${we}${hc}${lv}${lk}" data-staff="${staffId}" data-day="${day}">${this.cellInner(staffId, day)}</td>`;
     },
 
-    cellInner(staffId, day) {
-        const ids = App.getCell(staffId, day);
-        if (!ids.length) return '';
-        const staff = App.data.staff.find(s => s.id === staffId);
-        const dup = staff ? Schedule.dupMarkersOnDay(staff.pos, day) : null;
-        // เรียง: ด ซ้ายสุด → เช้า/กลางวัน → บ่าย → x ขวาสุด (เช่น อา: ด smc บ · ธรรมดา: smc x)
-        const cat = Schedule.dayCategory(App.data.year, App.data.month, day);
-        const orderKey = id => {
+    // ลำดับเครื่องหมายในช่อง เรียงซ้าย→ขวาตามเวลาขึ้นเวร:
+    // ด (00-08 น.) → เช้า/กลางวัน → บ่าย → x (กันเวรของดึกคืนถัดไป) · ใช้ทั้งตารางบนเว็บและใบพิมพ์
+    sortMarkIds(ids, cat) {
+        const key = id => {
             const m = App.getMarker(id);
             if (!m) return 3;
             if (App.isNoAfternoonMarker(m)) return 5;   // x → ขวาสุด
@@ -389,7 +403,16 @@ const UI = {
             if (f.afternoon) return 2;                    // บ่าย (smc วันธรรมดา)
             return 3;
         };
-        const chips = ids.slice().sort((a, b) => orderKey(a) - orderKey(b)).map(id => {
+        return ids.slice().sort((a, b) => key(a) - key(b));
+    },
+
+    cellInner(staffId, day) {
+        const ids = App.getCell(staffId, day);
+        if (!ids.length) return '';
+        const staff = App.data.staff.find(s => s.id === staffId);
+        const dup = staff ? Schedule.dupMarkersOnDay(staff.pos, day) : null;
+        const cat = Schedule.dayCategory(App.data.year, App.data.month, day);
+        const chips = this.sortMarkIds(ids, cat).map(id => {
             const m = App.getMarker(id);
             if (!m) return '';
             const isDup = dup && dup.has(id);
@@ -1023,17 +1046,8 @@ const UI = {
 
     closeRandomModal() { const m = this.el('randomModal'); if (m) m.hidden = true; },
 
-    // print only one position's table (hide the others just for this print)
-    printPos(posId) {
-        const blocks = Array.from(document.querySelectorAll('.pos-block'));
-        blocks.forEach(b => b.classList.toggle('print-skip', b.dataset.pos !== posId));
-        const target = blocks.find(b => b.dataset.pos === posId);
-        if (target) target.classList.add('print-solo');   // no trailing page-break when alone
-        const cleanup = () => { blocks.forEach(b => b.classList.remove('print-skip', 'print-solo')); window.removeEventListener('afterprint', cleanup); };
-        window.addEventListener('afterprint', cleanup);
-        window.print();
-        setTimeout(cleanup, 1000);   // fallback if afterprint doesn't fire
-    },
+    // พิมพ์กลุ่มเดียว — สร้างใบ A4 แยกต่างหาก (ดู js/ui-printsheet.js)
+    printPos(posId) { PrintSheet.print(posId); },
 
     // ---- Capability (allowed markers) popup ----
     editingCapStaff: null,

@@ -35,6 +35,8 @@
     if (App.isReport()) App.logout();   // session ของหน้าสรุปเวร (report.html) ใช้กับหน้านี้ไม่ได้
     UI.syncAppBarHeight();
     window.addEventListener('resize', () => UI.syncAppBarHeight());
+    FloatHead.init();
+    PrintSheet.hookBrowserPrint();
     UI.el('logoutBtn').addEventListener('click', () => Auth.logout());
     UI.el('refreshBtn').addEventListener('click', () => Auth.refresh());
     UI.el('saveSettingsBtn').addEventListener('click', () => Auth.pushSave());
