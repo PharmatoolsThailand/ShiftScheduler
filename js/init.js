@@ -42,24 +42,6 @@
     UI.el('saveSettingsBtn').addEventListener('click', () => Auth.pushSave());
     UI.el('saveSwapBtn').addEventListener('click', () => Auth.saveMySwap());
 
-    // --- Table font size (per-device, kept in localStorage — not synced) ---
-    function applyCellFont() {
-        let px = parseFloat(localStorage.getItem('ss_cellFont'));
-        if (!(px >= 6 && px <= 16)) px = 11.5;
-        document.documentElement.style.setProperty('--cell-font', px + 'px');
-        const lbl = UI.el('fontSizeLabel'); if (lbl) lbl.textContent = px + 'px';
-        UI.fitCells();
-    }
-    function bumpCellFont(delta) {
-        let px = parseFloat(localStorage.getItem('ss_cellFont'));
-        if (!(px >= 6 && px <= 16)) px = 11.5;
-        px = Math.min(16, Math.max(6, Math.round((px + delta) * 2) / 2));
-        localStorage.setItem('ss_cellFont', px);
-        applyCellFont();
-    }
-    UI.el('fontDownBtn').addEventListener('click', () => bumpCellFont(-0.5));
-    UI.el('fontUpBtn').addEventListener('click', () => bumpCellFont(0.5));
-    applyCellFont();
     let _fitTimer;
     window.addEventListener('resize', () => { clearTimeout(_fitTimer); _fitTimer = setTimeout(() => UI.fitCells(), 200); });
 
@@ -182,6 +164,8 @@
         if (pr) { e.stopPropagation(); UI.openRandomModal(pr.dataset.pos); return; }
         const pp = e.target.closest('.pos-print');
         if (pp) { e.stopPropagation(); UI.printPos(pp.dataset.pos); return; }
+        const ph = e.target.closest('.pos-hist');
+        if (ph) { e.stopPropagation(); SwapUI.openHist(ph.dataset.pos); return; }
         const pc = e.target.closest('.pos-clear');
         if (pc) {
             e.stopPropagation();
@@ -217,8 +201,21 @@
         if (e.target.closest('.cp-x')) { UI.closePopover(); return; }
         if (e.target.closest('.cp-close')) { UI.closePopover(); return; }
     });
+    // ยืนยันการแลกเวร — คลิกพื้นหลังไม่ปิด (กดพลาดแล้วการแลกหาย)
+    UI.el('swapAsk').addEventListener('click', e => {
+        e.stopPropagation();
+        const o = e.target.closest('[data-pick]');
+        if (o) { SwapUI.pick(o.dataset.pick); return; }
+        if (e.target.closest('.sw-ok')) { SwapUI.confirm(); return; }
+        if (e.target.closest('.sw-cancel') || e.target.closest('.sw-x')) { SwapUI.close(); return; }
+    });
+    UI.el('swapHist').addEventListener('click', e => {
+        e.stopPropagation();
+        if (e.target.closest('.sh-x') || e.target.closest('.sh-close')) SwapUI.closeHist();
+    });
+
     document.addEventListener('click', () => UI.closePopover());
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') { UI.closePopover(); UI.closeHolidayModal(); UI.closeLeaveModal(); UI.closeCapModal(); UI.closeRandomModal(); Settings.close(); } });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { SwapUI.closeHist(); UI.closePopover(); UI.closeHolidayModal(); UI.closeLeaveModal(); UI.closeCapModal(); UI.closeRandomModal(); Settings.close(); } });
 
     // --- Leave popup ---
     UI.el('leaveDays').addEventListener('click', e => {

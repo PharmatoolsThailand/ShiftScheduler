@@ -89,26 +89,34 @@ function doPost(e) {
       return json_({ ok: true });
     }
 
-    if (body.action === 'swap') {   // การแลกเวรของ staff → SWAPS แถวเดียว/คน/เดือน (เร็ว ไม่แตะ DATA)
+    if (body.action === 'swap') {   // การแลกเวร → ต่อแถวใหม่ (ไม่ทับของเก่า) = แถวสุดท้ายคือตารางที่ใช้ · แถวก่อนหน้า = ประวัติ
       var swYm = normYm_(body.ym);
-      // รับเฉพาะการแลกบนตารางที่เผยแพร่ "รอบล่าสุด" ของกลุ่ม — เครื่องที่เปิดค้างตั้งแต่ก่อนเผยแพร่/ก่อนเผยแพร่ซ้ำ ส่งตารางเก่ามาทับไม่ได้
-      var curPub = String(((readSectionFast_(ss, 'meta').publishedPos || {})[swYm] || {})[staffPosFast_(ss, body.staffId)] || '');
-      if (!curPub) return json_({ ok: false, code: 'unpublished', error: 'กลุ่มนี้ยังไม่เผยแพร่ตารางเดือนนี้ — บันทึกการแลกไม่ได้' });
-      if (body.pubAt !== curPub) return json_({ ok: false, code: 'stale', error: 'Admin เผยแพร่ตารางใหม่แล้ว — กด ⟳ ดึงล่าสุด แล้วแลกเวรใหม่ (ถ้ายังขึ้นอีกให้รีเฟรชหน้าเว็บ)' });
+      var rows = body.rows || [{ staffId: body.staffId, cells: body.cells, baseAt: body.baseAt }];   // เว็บรุ่นก่อนส่งมาคนเดียว
+      if (!rows.length) return json_({ ok: true });
+      var curPos = (readSectionFast_(ss, 'meta').publishedPos || {})[swYm] || {};
+      var posMap = staffPosMapFast_(ss);
       var sh = swapsSheet_(ss);
-      var vals = sh.getDataRange().getValues(), matchRows = [];
-      for (var i = 1; i < vals.length; i++) {
-        if (normYm_(vals[i][0]) === swYm && String(vals[i][1]) === String(body.staffId)) matchRows.push(i + 1);
+      var swVals = sh.getDataRange().getValues();        // อ่านชีตรอบเดียวพอ — อยู่ใน lock อ่านซ้ำคือเสี่ยงค้าง
+      var latest = swapLatestAt_(swVals, swYm);          // เวลาแถวล่าสุดของแต่ละคน — กันแก้ทับกัน
+      var by = body.byName || '', at = new Date().toISOString(), add = [];
+      for (var ri = 0; ri < rows.length; ri++) {
+        var sid = String(rows[ri].staffId || ''); if (!sid) continue;
+        // รับเฉพาะการแลกบนตารางที่เผยแพร่ "รอบล่าสุด" — เครื่องที่เปิดค้างส่งตารางเก่ามาทับไม่ได้
+        var curPub = String(curPos[posMap[sid] || ''] || '');
+        if (!curPub) return json_({ ok: false, code: 'unpublished', error: 'กลุ่มนี้ยังไม่เผยแพร่ตารางเดือนนี้ — บันทึกการแลกไม่ได้' });
+        if (body.pubAt !== curPub) return json_({ ok: false, code: 'stale', error: 'Admin เผยแพร่ตารางใหม่แล้ว — กด ⟳ ดึงล่าสุด แล้วแลกเวรใหม่ (ถ้ายังขึ้นอีกให้รีเฟรอสหน้าเว็บ)' });
+        // มีคนแก้เวรคนนี้หลังจากที่เครื่องนี้ดึงข้อมูลไป → ห้ามทับ (2 คนแก้คนเดียวกันพร้อมกัน)
+        var baseAt = Number(rows[ri].baseAt || 0);
+        if (latest[sid] && latest[sid] > baseAt + 1000)
+          return json_({ ok: false, code: 'conflict', error: 'มีคนอื่นแลกเวรของ "' + String(rows[ri].name || 'คนนี้') + '" ไปก่อนหน้า — กด ⟳ ดึงล่าสุด แล้วแลกอีกครั้ง' });
+        add.push([swYm, sid, JSON.stringify(rows[ri].cells || {}), by, at, JSON.stringify(curPub)]);
       }
-      // cells ว่าง = ขายเวรออกหมดเดือน (ตั้งใจ) ต้องเก็บไว้ · pubAt เก็บเป็น JSON กันชีตแปลงเวลาแบบไทยเป็น Date
-      var swRow = [swYm, String(body.staffId), JSON.stringify(body.cells || {}), body.byName || '', new Date().toISOString(), JSON.stringify(curPub)];
-      if (matchRows.length) {
-        sh.getRange(matchRows[0], 1, 1, 6).setValues([swRow]);                               // ทับแถวเดิม (เร็วกว่าลบแล้วต่อท้าย)
-        for (var mr = matchRows.length - 1; mr >= 1; mr--) sh.deleteRow(matchRows[mr]);      // เผื่อมีแถวซ้ำค้างจากของเก่า
-      } else sh.appendRow(swRow);
+      // เขียนครั้งเดียวทุกคน = atomic (แลกค้างครึ่งไม่ได้) · ต่อท้ายเร็วกว่าเดิมที่หาแถว+ทับ+ลบแถวซ้ำ
+      if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, 6).setValues(add);
       bumpVer_();
       cacheDrop_();
-      return json_({ ok: true });
+      // ส่ง at กลับ — บันทึกสองครั้งติดกันโดยไม่กด ⟳ ต้องไม่ติด conflict กับแถวของตัวเอง
+      return json_({ ok: true, at: at });
     }
     return json_({ ok: false, error: 'unknown action' });
   } catch (err) {
@@ -247,9 +255,10 @@ function cleanupNow() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   ensureSectioned_(ss);   // ถ้ายังเป็น blob → แยกหมวด (ถ้าแยกแล้วข้าม)
   cleanupSheets_(ss);     // ลบ SWAPLOG/บุคลากร/เผยแพร่·/แลกเปลี่ยน· ทิ้ง
+  var dropped = pruneSwaps_(ss);   // ตัดประวัติการแลกที่เกิน 4 เดือน (ตารางเดิมครบเหมือนเดิม)
   bumpVer_(); cacheDrop_();   // แก้ชีตด้วยมือ/สั่งจาก editor ก็ต้องทำให้แคชตกรุ่น (แคชอยู่ได้ 6 ชม.)
   var left = ss.getSheets().map(function (s) { return s.getName(); }).join(', ');
-  return 'เสร็จ · เหลือชีต: ' + left;
+  return 'เสร็จ · เหลือชีต: ' + left + ' · ตัดแถวประวัติเก่า: ' + dropped;
 }
 // ลบชีตที่ไม่ใช้แล้ว เหลือแค่ DATA/STAFF/SWAPS
 function cleanupSheets_(ss) {
@@ -337,38 +346,112 @@ function swapsSheet_(ss) {
   if (!sh) { sh = ss.insertSheet('SWAPS'); sh.getRange(1, 1, 1, 6).setValues([['ym', 'staffId', 'cells', 'byName', 'at', 'pubAt']]); }
   return sh;
 }
+// เผยแพร่รอบใหม่ → ล้างแถวแลกของรอบก่อนทิ้ง (buildSwapData_ กรองด้วย pubAt อยู่แล้ว เก็บไว้ก็ไม่ได้ใช้)
+// เขียนทั้งชีตใหม่ครั้งเดียว — เดิม deleteRow รายแถว (append-only ทำให้แถวเยอะขึ้น เสี่ยงเผยแพร่หมดเวลา)
 function clearSwapOverlay_(ss, ym, staffIds) {
-  var sh = ss.getSheetByName('SWAPS'); if (!sh) return;
+  var sh = ss.getSheetByName('SWAPS'); if (!sh || sh.getLastRow() < 2) return;
   var idset = {}; (staffIds || []).forEach(function (id) { idset[String(id)] = 1; });
-  var vals = sh.getDataRange().getValues();
-  for (var i = vals.length - 1; i >= 1; i--) {
+  var vals = sh.getDataRange().getValues(), keep = [vals[0]], dropped = 0;
+  for (var i = 1; i < vals.length; i++) {
     // ชีตแปลง "2569-10" เป็น Date เอง → เทียบดิบไม่เคยตรง แถวแลกเก่าไม่ถูกลบ ต้อง normYm_ เหมือนตอนอ่าน
-    if (normYm_(vals[i][0]) === normYm_(ym) && idset[String(vals[i][1])]) sh.deleteRow(i + 1);
+    if (normYm_(vals[i][0]) === normYm_(ym) && idset[String(vals[i][1])]) { dropped++; continue; }
+    keep.push(vals[i]);
   }
+  if (!dropped) return;
+  sh.clearContents();
+  sh.getRange(1, 1, keep.length, 6).setValues(keep);
 }
-function buildSwapOverlay_(ss, data) {
-  var sh = ss.getSheetByName('SWAPS'); if (!sh) return {};
+// แถวใน SWAPS = สแน็กชอตตารางทั้งเดือนของคนนั้น เรียงตามเวลา
+//   แถวสุดท้าย/คน = ตารางที่ใช้จริง (overlay) · diff ระหว่างแถว = ประวัติการแลกแต่ละครั้ง (log)
+//   สร้างคราวเดียวตอน doGet แล้วเข้าแคช — หน้าประวัติจึงไม่ต้องยิง request เพิ่ม
+function buildSwapData_(ss, data) {
+  var out = { overlay: {}, log: {}, at: {} };
+  var sh = ss.getSheetByName('SWAPS'); if (!sh) return out;
   var posOf = {}; (data.staff || []).forEach(function (p) { posOf[String(p.id)] = p.pos; });
-  var pp = data.publishedPos || {};
-  var vals = sh.getDataRange().getValues(), latest = {}, out = {};
+  var pp = data.publishedPos || {}, pub = data.publishedSchedules || {};
+  var vals = sh.getDataRange().getValues(), hist = {}, entryOf = {};
   for (var i = 1; i < vals.length; i++) {
     var ym = normYm_(vals[i][0]), sid = String(vals[i][1]); if (!ym || !sid) continue;
     var at = new Date(vals[i][4]).getTime(); if (isNaN(at)) at = 0;
+    var pubAt = null; if (vals[i][5] !== '' && vals[i][5] != null) { try { pubAt = String(JSON.parse(vals[i][5])); } catch (e) { pubAt = String(vals[i][5]); } }
+    if (pubAt !== null && pubAt !== String((pp[ym] || {})[posOf[sid]] || '')) continue;   // แลกบนตารางรอบก่อน (เผยแพร่ใหม่แล้ว) → ไม่ใช้ทั้งตารางและประวัติ
+    var cells; try { cells = JSON.parse(vals[i][2] || '{}'); } catch (e2) { cells = {}; }
     var key = ym + '|' + sid;
-    if (!latest[key] || at >= latest[key].at) {
-      var cells; try { cells = JSON.parse(vals[i][2] || '{}'); } catch (e) { cells = {}; }
-      var pubAt = null; if (vals[i][5] !== '' && vals[i][5] != null) { try { pubAt = String(JSON.parse(vals[i][5])); } catch (e) { pubAt = String(vals[i][5]); } }
-      latest[key] = { ym: ym, sid: sid, cells: cells, at: at, pubAt: pubAt };
-    }
+    (hist[key] || (hist[key] = [])).push({ ym: ym, sid: sid, cells: cells, at: at, by: String(vals[i][3] || '') });
   }
-  Object.keys(latest).forEach(function (k) {
-    var r = latest[k];
-    if (r.pubAt !== null && r.pubAt !== String((pp[r.ym] || {})[posOf[r.sid]] || '')) return;   // แลกบนตารางรอบก่อน → เผยแพร่ใหม่แล้ว ไม่ใช้
-    out[r.ym] = out[r.ym] || {}; out[r.ym][r.sid] = r.cells;
+  Object.keys(hist).forEach(function (k) {
+    var list = hist[k].sort(function (x, y) { return x.at - y.at; }), last = list[list.length - 1];
+    (out.overlay[last.ym] || (out.overlay[last.ym] = {}))[last.sid] = last.cells;   // cells ว่าง = ขายเวรออกหมดเดือน (ตั้งใจ) ต้องเก็บไว้
+    (out.at[last.ym] || (out.at[last.ym] = {}))[last.sid] = last.at;
+    var prev = (pub[last.ym] || {})[last.sid] || {};                                 // ต้นทางเทียบ = ตารางที่แอดมินเผยแพร่
+    for (var j = 0; j < list.length; j++) {
+      var chg = diffCells_(prev, list[j].cells);
+      prev = list[j].cells;
+      if (!chg.length) continue;
+      // แถวที่เขียนพร้อมกัน (at+by เดียวกัน) = การบันทึกครั้งเดียว → รวบเป็นประวัติ 1 รายการ
+      // (แลกทีเดียว 10 คู่ เดิมได้ 20 รายการ — หน้าประวัติบวมจนหนืดและกระตุก)
+      var ymLog = out.log[list[j].ym] || (out.log[list[j].ym] = []);
+      var k = list[j].ym + '|' + list[j].at + '|' + list[j].by, ent = entryOf[k];
+      if (!ent) { ent = { at: list[j].at, by: list[j].by, items: [] }; entryOf[k] = ent; ymLog.push(ent); }
+      ent.items.push({ sid: list[j].sid, chg: chg });
+    }
+  });
+  Object.keys(out.log).forEach(function (ym) {
+    out.log[ym].sort(function (x, y) { return y.at - x.at; });                                 // ใหม่สุดก่อน
+    if (out.log[ym].length > SWAP_LOG_MAX) out.log[ym] = out.log[ym].slice(0, SWAP_LOG_MAX);   // ส่งเท่าที่คนดูไหว กัน payload บวม
   });
   return out;
 }
-function attachSwapData_(ss, data) { if (!data) return; data.swapOverlay = buildSwapOverlay_(ss, data); data.swapLog = {}; }
+function cellArr_(v) { return Array.isArray(v) ? v : (v ? [v] : []); }
+function diffCells_(a, b) {
+  var days = {}, out = [];
+  Object.keys(a || {}).forEach(function (d) { days[d] = 1; });
+  Object.keys(b || {}).forEach(function (d) { days[d] = 1; });
+  Object.keys(days).map(Number).sort(function (x, y) { return x - y; }).forEach(function (d) {
+    var x = cellArr_((a || {})[d]), y = cellArr_((b || {})[d]);
+    if (x.join(',') !== y.join(',')) out.push({ d: d, b: x, a: y });
+  });
+  return out;
+}
+// เวลาแถวล่าสุดของแต่ละคนในเดือนนั้น (รับค่าที่อ่านมาแล้ว — อยู่ใน lock ห้ามอ่านซ้ำ)
+function swapLatestAt_(vals, ym) {
+  var out = {};
+  for (var i = 1; i < vals.length; i++) {
+    if (normYm_(vals[i][0]) !== normYm_(ym)) continue;
+    var sid = String(vals[i][1]), at = new Date(vals[i][4]).getTime(); if (isNaN(at)) at = 0;
+    if (!out[sid] || at > out[sid]) out[sid] = at;
+  }
+  return out;
+}
+// ตัดประวัติเก่า: เดือนล่าสุด SWAP_KEEP_YM เดือนเก็บทุกแถว · เก่ากว่านั้นเหลือแถวสุดท้าย/คน (ตารางยังครบ เหลือแต่ประวัติหาย)
+// เรียกด้วยมือจาก cleanupNow เท่านั้น — ไม่เรียกตอนบันทึก เพราะ clearContents+setValues กลางคำสั่งบันทึกเสี่ยงของหายถ้า script หมดเวลากลางทาง
+var SWAP_KEEP_YM = 4, SWAP_LOG_MAX = 100;   // ประวัติส่งให้เว็บสูงสุด 100 การบันทึกล่าสุด/เดือน
+function pruneSwaps_(ss) {
+  var sh = ss.getSheetByName('SWAPS'); if (!sh || sh.getLastRow() < 3) return 0;
+  var vals = sh.getDataRange().getValues(), yms = {};
+  for (var i = 1; i < vals.length; i++) yms[normYm_(vals[i][0])] = 1;
+  var keepYm = {}; Object.keys(yms).sort().reverse().slice(0, SWAP_KEEP_YM).forEach(function (y) { keepYm[y] = 1; });
+  var lastIdx = {};
+  for (var j = 1; j < vals.length; j++) {
+    var k = normYm_(vals[j][0]) + '|' + String(vals[j][1]), at = new Date(vals[j][4]).getTime(); if (isNaN(at)) at = 0;
+    if (!lastIdx[k] || at >= lastIdx[k].at) lastIdx[k] = { at: at, row: j };
+  }
+  var keep = [vals[0]];
+  for (var r = 1; r < vals.length; r++) {
+    var ym = normYm_(vals[r][0]), key = ym + '|' + String(vals[r][1]);
+    if (keepYm[ym] || (lastIdx[key] && lastIdx[key].row === r)) keep.push(vals[r]);
+  }
+  var dropped = vals.length - keep.length;
+  if (!dropped) return 0;
+  sh.clearContents();
+  sh.getRange(1, 1, keep.length, 6).setValues(keep);
+  return dropped;
+}
+function attachSwapData_(ss, data) {
+  if (!data) return;
+  var r = buildSwapData_(ss, data);
+  data.swapOverlay = r.overlay; data.swapLog = r.log; data.swapAt = r.at;
+}
 // อ่านเฉพาะหมวดที่ต้องการ: ดึงคอลัมน์คีย์ก่อน (เล็ก) แล้วค่อยหยิบเฉพาะแถวของหมวดนั้น
 // (เดิมดึงทั้งชีตรวมก้อน schedules/pubsched หลักแสนตัวอักษร ทั้งที่ต้องการแค่ meta ไม่กี่ร้อยไบต์)
 function readSectionFast_(ss, sec) {
@@ -390,6 +473,16 @@ function staffPosFast_(ss, id) {
     try { return JSON.parse(sh.getRange(i + 1, 2).getValue() || '{}').pos || ''; } catch (e) { return ''; }
   }
   return '';
+}
+// pos ของทุกคนในการอ่านครั้งเดียว — แลกทีเดียวแตะหลายคน ใช้ staffPosFast_ รายคนจะอ่านซ้ำหลายรอบ
+function staffPosMapFast_(ss) {
+  var out = {}, sh = ss.getSheetByName('STAFF'); if (!sh) return out;
+  var last = sh.getLastRow(); if (last < 2) return out;
+  var vals = sh.getRange(1, 1, last, 2).getValues();
+  for (var i = 1; i < last; i++) {
+    try { out[String(vals[i][0])] = JSON.parse(vals[i][1] || '{}').pos || ''; } catch (e) { out[String(vals[i][0])] = ''; }
+  }
+  return out;
 }
 function readSection_(ss, sec) {
   var sh = ss.getSheetByName('DATA'); if (!sh || sh.getLastRow() < 1) return {};

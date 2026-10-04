@@ -75,10 +75,6 @@ body {
 .draft-tab:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .draft-tab:hover { color: var(--primary); }
 .draft-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-.font-nav { display: flex; align-items: stretch; gap: 6px; }
-.font-btn { border: 1px solid var(--border); background: #fff; color: var(--primary); border-radius: var(--radius-sm); cursor: pointer; font-size: 14px; font-weight: 700; padding: 0 13px; line-height: 1; }
-.font-btn:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
-.font-size-lbl { display: inline-flex; align-items: center; justify-content: center; min-width: 46px; font-size: 13px; color: var(--text-muted); }
 .ctrl-group input, .ctrl-group select {
     font-family: inherit; font-size: 15px; padding: 8px 10px;
     border: 1px solid var(--border); border-radius: var(--radius-sm);
@@ -114,20 +110,26 @@ button { font-family: inherit; cursor: pointer; border: none; border-radius: var
 /* ---- Tabs ---- */
 .tab-nav { display: flex; gap: 4px; max-width: 1700px; margin: 0 auto; padding: 0 24px; }
 .tab-btn {
+    display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
     background: transparent; color: var(--text-muted);
     padding: 10px 22px; font-size: 15px; border-radius: var(--radius-sm) var(--radius-sm) 0 0;
     border-bottom: 3px solid transparent;
 }
+.subtab-btn { display: inline-flex; align-items: center; gap: 6px; }
 .tab-btn:hover { color: var(--primary); }
 .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); background: var(--card-bg); }
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
 /* ---- Position block ---- */
-.pos-block { padding: 16px 20px 20px; }
+.pos-block { --card-pad: 20px; padding: 14px var(--card-pad) 16px; }
 .pos-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
 .pos-head h2 { margin: 0; font-size: 19px; color: var(--primary); font-weight: 700; }
 .pos-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.pos-actions button { padding: 5px 12px; font-size: 13px; }
+.pos-actions button {
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    padding: 5px 12px; font-size: 13px; line-height: 1.5;
+    border: 1px solid transparent;   /* ปุ่มทึบไม่มีขอบ จะเตี้ยกว่าปุ่มมีขอบ 2px */
+}
 .pos-publish { background: var(--primary); color: #fff; border: 1px solid var(--primary); border-radius: var(--radius-sm); cursor: pointer; }
 .pos-publish:hover { background: var(--primary-hover); }
 .pos-publish.is-pub { background: #ecfdf5; color: #047857; border-color: #6ee7b7; }
@@ -294,7 +296,7 @@ input.mk-inp[type="checkbox"] { width: auto; transform: scale(1.2); cursor: poin
    (ต้องไม่เป็น scroll container ไม่งั้น sticky จะเกาะกรอบที่ไม่เลื่อน = ไม่ทำงาน) */
 @media (min-width: 1100px) {
     .pos-block .table-scroll { overflow: visible; }
-    .pos-block .schedule-table thead th { top: var(--appbar-h, 0px); }
+    .pos-block .schedule-table thead th { top: calc(var(--appbar-h, 0px) + var(--poshead-h, 0px)); }
 }
 
 .schedule-table { border-collapse: collapse; width: 100%; font-size: 14px; table-layout: fixed; }
@@ -335,7 +337,7 @@ input.mk-inp[type="checkbox"] { width: auto; transform: scale(1.2); cursor: poin
 
 .cell {
     min-height: 34px; height: auto; vertical-align: middle;
-    padding: 1px; font-weight: 700; font-size: var(--cell-font, 11.5px);
+    padding: 1px; font-weight: 700; font-size: 11.5px;
     cursor: pointer; user-select: none; color: #1f2937; overflow: hidden;
 }
 .cell-fit {
@@ -359,7 +361,7 @@ input.mk-inp[type="checkbox"] { width: auto; transform: scale(1.2); cursor: poin
 .deco-underline { border-bottom: 1.5px solid currentColor; line-height: 1; padding-bottom: 1px; }
 .cell:hover { outline: 2px solid var(--secondary); outline-offset: -2px; }
 /* ตารางต้นฉบับที่เผยแพร่ = ดูอย่างเดียว ไม่ต้องมี hover ชวนให้กด */
-.pos-orig { padding: 7px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; font: inherit; font-weight: 600; font-size: 13.5px; color: var(--text-muted); }
+.pos-orig { display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; font: inherit; font-weight: 600; font-size: 13.5px; line-height: 1.5; color: var(--text-muted); }
 .pos-orig:hover { border-color: var(--secondary); color: var(--text); }
 .pos-orig.active { background: var(--secondary); border-color: var(--secondary); color: #fff; }
 .board-orig .cell { cursor: default; }
@@ -406,10 +408,101 @@ th.total-col { background: #0a655a; }
 .req.holiday { background: var(--holiday-bg); }
 .req.ok { color: #0a8a5f; }
 .req.bad { color: var(--danger); background: #fef2f2; cursor: help; padding: 1px; }
+.req.warn { background: #fffbeb; cursor: help; padding: 1px; }   /* ไม่ขาดเวร แต่มีเวรซ้ำ */
 .req-miss { display: inline-flex; flex-wrap: wrap; gap: 1px; align-items: center; justify-content: center; max-width: 100%; }
-.req-mk { min-width: 14px; height: 16px; padding: 0 2px; font-size: 10px; line-height: 1; font-weight: 700; color: #1f2937; box-shadow: 0 0 0 1px var(--danger); }
+.req-mk, .req-dup { min-width: 14px; height: 16px; padding: 0 2px; font-size: 10px; line-height: 1; font-weight: 700; color: #1f2937; }
+.req-mk { box-shadow: 0 0 0 1px var(--danger); }
+.req-dup { box-shadow: 0 0 0 1px #d97706; }   /* ซ้ำ = ส้ม · ขาด = แดง (แยกด้วยสีขอบ) */
 
 .empty-hint { text-align: center; color: var(--text-muted); padding: 24px; font-size: 15px; }
+
+/* ---- ยืนยันการแลกเวร + ประวัติการแลก (js/ui-swap.js) ---- */
+.sw-wrap {
+    position: fixed; inset: 0; z-index: 1200;
+    background: rgba(15, 23, 42, .5);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.sw-card {
+    background: #fff; border-radius: var(--radius); width: 400px; max-width: 100%;
+    max-height: calc(100vh - 32px); display: flex; flex-direction: column;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, .3); overflow: hidden;
+}
+.sw-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 14px; background: var(--primary); color: #fff; font-weight: 700; font-size: 15px;
+}
+.sw-head > span { min-width: 0; }
+.sw-x, .sh-x { flex: 0 0 auto; background: transparent; color: #fff; font-size: 22px; line-height: 1; padding: 0 4px; }
+.sw-x:hover, .sh-x:hover { color: #fecaca; }
+.sw-body { padding: 12px 14px; overflow-y: auto; }
+.sw-what { margin: 0 0 2px; font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sw-q { margin: 8px 0 6px; font-size: 13px; color: var(--text-muted); font-weight: 600; }
+.sw-list { display: flex; flex-direction: column; gap: 6px; }
+.sw-opt {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+    padding: 9px 11px; border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+    background: #fff; color: var(--text); font-size: 14px; text-align: left; cursor: pointer;
+}
+.sw-opt:hover { border-color: var(--secondary); background: #f0fdfa; }
+.sw-opt.on { border-color: var(--primary); background: #ecfdf5; box-shadow: inset 0 0 0 1px var(--primary); }
+.sw-opt .sw-nm { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sw-opt-none .sw-nm { font-weight: 500; color: var(--text-muted); }
+.sw-has { display: flex; align-items: center; gap: 3px; flex: 0 0 auto; }
+.sw-chip {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 20px; padding: 1px 4px; border-radius: 3px; font-size: 13px; color: #1f2937; white-space: nowrap;
+}
+.sw-none { color: var(--text-muted); font-style: normal; font-size: 12.5px; }
+.sw-result {
+    margin: 10px 0 0; padding: 8px 10px; border-radius: var(--radius-sm);
+    background: #f8fafc; border: 1px dashed var(--border); font-size: 13.5px;
+    display: flex; align-items: center; gap: 5px; flex-wrap: wrap; line-height: 1.7;
+}
+.sw-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
+.sw-foot button { padding: 8px 16px; font-size: 14px; }
+.sw-foot button[disabled] { opacity: .45; cursor: not-allowed; }
+.sw-result.wait { color: var(--text-muted); font-style: italic; }
+
+/* ประวัติ: 1 แถบ = 1 การบันทึก (พับไว้ แตะจึงกาง) — เดือนที่แลกกันเยอะจะได้ไม่กี่ร้อยแถว ไม่ใช่หลักพัน */
+.sh-card { width: 520px; }
+.sh-title { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.sh-title small { font-size: 11.5px; font-weight: 500; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-body { display: flex; flex-direction: column; gap: 6px; }
+/* flex column + ความสูงจำกัด = ลูกถูกบีบให้เตี้ย (flex-shrink เริ่มต้น 1) แถวจะแบนแทนที่จะเลื่อน */
+.sh-body > * { flex: 0 0 auto; }
+.sh-count { margin: 0 0 2px; font-size: 12px; color: var(--text-muted); }
+.sh-grp { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.sh-when {
+    display: flex; align-items: baseline; gap: 8px;
+    padding: 7px 10px; background: #f8fafc; font-size: 12.5px; color: var(--text);
+}
+.sh-time { flex: 0 0 auto; font-weight: 700; white-space: nowrap; }
+.sh-by { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.sh-lines { margin: 0; padding: 6px 10px 7px 26px; list-style: none; border-top: 1px solid var(--border); }
+.sh-lines li {
+    position: relative; padding: 2px 0; font-size: 13px; line-height: 1.75;
+    display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+}
+.sh-lines li::before { content: '\2013'; position: absolute; left: -14px; color: var(--text-muted); }
+.sh-lines em { font-style: normal; font-size: 11px; color: var(--text-muted); background: #f1f5f9; border-radius: 8px; padding: 0 6px; }
+.sh-day { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.sh-empty { margin: 6px 0; color: var(--text-muted); text-align: center; }
+.sh-note { margin: 4px 0 0; font-size: 11.5px; color: var(--text-muted); line-height: 1.5; }
+
+@media (max-width: 680px) {
+    .sw-wrap { padding: 10px; align-items: flex-end; }      /* มือถือ: การ์ดอยู่ล่าง นิ้วโน้มกดง่าย */
+    .sw-card, .sh-card { width: 100%; max-height: calc(100vh - 80px); }
+    .sw-head { font-size: 14.5px; padding: 11px 12px; }
+    .sw-body { padding: 11px 12px; }
+    .sw-opt { padding: 11px 11px; font-size: 14.5px; }      /* นิ้วกดง่าย */
+    .sw-foot button { flex: 1; padding: 11px 10px; }
+    /* จอแคบ: ชื่อบรรทัดแรก · วัน+เวรก่อน→หลัง อยู่บรรทัดสอง */
+    /* หัวก้อน: เวลาบรรทัดแรก ชื่อคนกดบรรทัดสอง (ชื่อยาวกว่าความกว้างจอ) */
+    .sh-when { flex-wrap: wrap; row-gap: 1px; padding: 7px 9px; }
+    .sh-by { flex: 1 1 100%; font-size: 11.5px; }
+    .sh-lines { padding-left: 24px; }
+    .sh-lines li { font-size: 12.5px; }
+}
 
 /* ---- Modal popup ---- */
 .modal-overlay {
@@ -435,10 +528,12 @@ th.total-col { background: #0a655a; }
 
 /* สถานะการเผยแพร่ใต้ชื่อกลุ่มงาน */
 .pos-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 6px; }
+.pos-head .pos-status { margin: 0 auto 0 0; }   /* ชิดชื่อกลุ่ม ดันปุ่มที่เหลือไปขวา */
+.pos-state { display: inline-flex; align-items: center; gap: 4px; }
+.pos-state .ic { width: 14px; height: 14px; }
 .pos-state { font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; }
 .pos-state.ok { color: #047857; background: #ecfdf5; border: 1px solid #6ee7b7; }
 .pos-state.draft { color: #b45309; background: #fffbeb; border: 1px solid #fcd34d; }
-.pos-state-note { font-size: 12.5px; color: var(--text-muted); }
 .pos-status-top { margin: 0; }   /* อยู่ในแถวปุ่มมุมขวาบน ไม่ต้องมีระยะห่างของตัวเอง */
 .modal-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .modal-spacer { flex: 1; }
@@ -664,6 +759,8 @@ th.total-col { background: #0a655a; }
 #refreshBtn.loading .rfr-ic { animation: rfr-spin .8s linear infinite; }
 #refreshBtn.loading { opacity: .75; cursor: progress; }
 @keyframes rfr-spin { to { transform: rotate(360deg); } }
+/* แถบสถานะ "ดึงเสร็จ" บนมือถือ: โชว์แล้วเฟดหายเอง ไม่ต้องใช้ timer ใน JS */
+@keyframes rfr-done { 0%, 70% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 
 .login-gate {
     position: fixed; inset: 0; z-index: 1000;
@@ -705,10 +802,27 @@ th.total-col { background: #0a655a; }
     box-shadow: 0 10px 24px rgba(15, 23, 42, .14); padding: 6px; display: flex; flex-direction: column; gap: 2px;
 }
 .menu-user { padding: 8px 10px; font-weight: 700; color: var(--primary); font-size: 14px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+
+/* ชื่อคนที่ล็อกอินอยู่ — อยู่ท้ายแถบ ติดกับปุ่มออกจากระบบ */
+.user-who {
+    display: inline-flex; align-items: center; flex: 0 1 auto;
+    max-width: 240px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    padding: 5px 12px; border-radius: 999px;
+    background: #ecfdf5; border: 1px solid #a7f3d0;
+    color: var(--primary); font-size: 13px; font-weight: 700;
+}
+.logout-btn { display: inline-flex; align-items: center; gap: 6px; }
+.uw-short { display: none; }
+
+/* ไอคอนเส้น: ขนาดเป็น px คงที่ — ปุ่มไอคอนล้วนบนมือถือตั้ง font-size:0 จึงใช้ em ไม่ได้ */
+.ic { width: 17px; height: 17px; display: block; flex: 0 0 auto; }
+.btn-ic, .rfr-ic { display: inline-flex; align-items: center; justify-content: center; }
+.user-who .ic { width: 15px; height: 15px; margin-right: 5px; opacity: .85; }
+.board-toggle-btn { display: inline-flex; align-items: center; gap: 6px; }
+.board-toggle-btn .ic { width: 16px; height: 16px; }
 .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent; color: var(--text); padding: 9px 10px; font-size: 14px; font-weight: 500; border-radius: var(--radius-sm); }
 .menu-item:hover { background: #f1f5f9; color: var(--primary); }
 .menu-item.danger:hover { background: #fef2f2; color: var(--danger); }
-.menu-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; font-size: 13px; color: var(--text-muted); }
 .menu-sep { height: 1px; background: var(--border); margin: 4px 0; }
 
 /* ---- แท็บย่อยในหน้าตั้งค่า ---- */
@@ -758,6 +872,39 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
 
 /* ---- Mobile (โทรศัพท์): ย่อ layout + ตารางเลื่อนซ้าย-ขวา ล็อกคอลัมน์ชื่อ ---- */
 
+/* ---- หน้าแอดมิน: ย่อสเกลให้เห็นข้อมูลต่อหน้ามากขึ้น (ยังใหญ่กว่าหน้าแลกเวร) ---- */
+.role-admin .tab-btn { padding: 8px 16px; font-size: 13.5px; }
+.role-admin .subtab-btn { padding: 7px 14px; font-size: 13px; }
+.role-admin .board-toggle { padding: 2px; margin-bottom: 10px; }
+.role-admin .board-toggle-btn { padding: 6px 13px; font-size: 13px; }
+
+.role-admin .content-box { padding: 12px 16px 14px; margin-bottom: 14px; }
+.role-admin .pos-block { --card-pad: 16px; }
+.role-admin .pos-head h2 { font-size: 17px; }
+.role-admin .pos-sub { font-size: 13px; }
+.role-admin .pos-state { font-size: 12px; padding: 1px 9px; }
+.role-admin .pos-actions { gap: 5px; }
+.role-admin .pos-actions button { padding: 5px 11px; font-size: 12.5px; }
+.role-admin .app-bar-actions button { padding: 7px 12px; font-size: 13.5px; }
+/* ข้อความสถานะเป็นตัวหด — ไม่งั้นมันจะตกไปบรรทัดสอง ดันหัวตารางลงไปอีก 30px */
+.role-admin #publishStatus { font-size: 12.5px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.role-admin .app-bar-actions { flex-wrap: nowrap; flex: 0 1 auto; min-width: 0; }
+.role-admin .month-arrow { padding: 0 10px; font-size: 12px; }
+.role-admin .month-nav select,
+.role-admin .month-nav input { padding: 6px 8px; font-size: 13px; }
+.role-admin .month-nav #monthSelect { min-width: 104px; }
+.role-admin .month-nav #yearInput { width: 70px; }
+.role-admin .legend-bar { gap: 8px; margin: 8px 0 2px; }
+.role-admin .legend-label, .role-admin .legend-item { font-size: 11.5px; }
+.role-admin .legend-item .mk-chip { min-width: 16px; height: 16px; }
+
+.role-admin .schedule-table { font-size: 13px; }
+.role-admin .staff-col { width: 180px; padding: 4px 5px 4px 7px; }
+.role-admin .staff-name { font-size: 13px; }
+.role-admin .staff-role { font-size: 10.5px; }
+.role-admin .day-col .dnum { font-size: 12.5px; }
+.role-admin .day-col .dow { font-size: 9.5px; }
+
 /* ---- หน้าแลกเวร (เจ้าหน้าที่): สเกลเล็กลงทั้งหน้า — ใช้ทุกความกว้าง ไม่ใช่เฉพาะมือถือ
      (หน้าแอดมินไม่แตะ — เครื่องมือเยอะกว่ามาก ต้องการปุ่มใหญ่) ---- */
 .role-staff .tab-nav { display: none; }            /* มีแท็บเดียว ไม่ต้องมีแถบ */
@@ -781,15 +928,33 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
 .role-staff .board-toggle { padding: 2px; border-radius: 7px; margin-bottom: 10px; }
 .role-staff .board-toggle-btn { padding: 5px 12px; font-size: 12.5px; }
 
-.role-staff .content-box { padding: 12px 14px 14px; border-radius: 10px; margin-bottom: 12px; }
+.role-staff .content-box, .role-staff .pos-block { --card-pad: 14px; padding: 12px var(--card-pad) 14px; border-radius: 10px; margin-bottom: 12px; }
+
+/* หัวการ์ด (ชื่อกลุ่ม · เดือน · สถานะ · ปุ่ม) เกาะใต้แถบเมนูเวลาเลื่อนลง — หัววันที่เกาะต่อใต้อีกชั้น
+   ยืดออกด้านข้างเท่าระยะขอบการ์ด ไม่งั้นตารางจะลอดขึ้นมาเห็นข้าง ๆ */
+.pos-head {
+    position: sticky; top: var(--appbar-h, 0px); z-index: 30;
+    background: var(--card-bg);
+    margin-left: calc(var(--card-pad, 14px) * -1); margin-right: calc(var(--card-pad, 14px) * -1);
+    padding: 4px var(--card-pad, 14px);
+    box-shadow: 0 1px 0 var(--border);
+}
 .role-staff .pos-head { margin-bottom: 2px; gap: 8px; }
 .role-staff .pos-head h2 { font-size: 16px; }
 .role-staff .pos-sub { font-size: 12px; }
 .role-staff .pos-status { gap: 6px; margin: 0 0 4px; }
 .role-staff .pos-state { font-size: 11.5px; padding: 1px 8px; }
-.role-staff .pos-state-note { font-size: 11.5px; }
 .role-staff .pos-orig { padding: 5px 10px; font-size: 12px; }
 .role-staff .pos-actions .menu-btn { padding: 4px 9px; font-size: 14px; }
+/* ปุ่มในหัวการ์ดที่มีข้อความ (จอกว้างมีที่เหลือ) — เจาะจงเฉพาะลูกตรง ไม่โดนเมนู ⋯ ของแอดมิน */
+.role-staff .pos-actions > .pos-hist,
+.role-staff .pos-actions > .pos-print {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 11px; font-size: 12px; font-weight: 600;
+    line-height: 1.5;   /* .menu-btn ตั้ง line-height:1 → ปุ่มเตี้ยกว่าปุ่มดูตารางต้นฉบับ 4px */
+}
+.role-staff .pos-actions > .pos-hist .btn-ic,
+.role-staff .pos-actions > .pos-print .btn-ic { font-size: 14px; line-height: 1; }
 .role-staff .table-hint { font-size: 11.5px; line-height: 1.5; }
 .role-staff .legend-bar { gap: 8px; margin: 10px 0 2px; }
 .role-staff .legend-label { font-size: 11px; }
@@ -839,34 +1004,54 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
     .role-staff .app-bar-row { padding: 6px 10px; gap: 8px; flex-wrap: nowrap; }
 
     /* ปุ่มบันทึก/ดึงล่าสุด = ไอคอนล้วน อยู่ติดกับ ⋯ (font-size:0 ซ่อนข้อความ — ไอคอนกำหนดขนาดเอง) */
-    .role-staff .app-bar-actions { flex: 0 0 auto; }
+    /* nowrap: กล่องปุ่มห้ามตกบรรทัด — ที่แคบให้ชิปชื่อหดอย่างเดียว (มี min-width:0 แล้ว) */
+    .role-staff .app-bar-actions { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; }
     /* ช่องเดือนยืดหดได้ — ไม่งั้นปุ่มจะโดนดันตกไปบรรทัดที่สอง */
-    .role-staff .month-nav { flex: 0 1 auto; min-width: 0; gap: 4px; }
-    .role-staff .month-nav #monthSelect { flex: 0 1 auto; min-width: 0; }
-    .role-staff .month-nav #yearInput { flex: 0 0 auto; width: 58px; }
+    /* ลำดับการหดเมื่อจอแคบ: ชิปชื่อ → ช่องเดือน (ไม่ต่ำกว่า 64px) · ลูกศร/ช่องปี/ปุ่ม ห้ามหด
+       (เคยพลาด: select/input ห้ามหด ลูกศร ▶ เลยโดนบีบหายไป) */
+    .role-staff .month-nav { flex: 0 1 auto; gap: 3px; }
+    .role-staff .month-arrow { flex: 0 0 auto; padding: 0 7px; }
+    .role-staff .month-nav #monthSelect { flex: 0 1 auto; width: 78px; min-width: 64px; }
+    .role-staff .month-nav #yearInput { flex: 0 0 auto; width: 42px; }
     /* ซ่อนลูกศรเพิ่ม/ลดของช่องตัวเลข — กินที่จนเลขปีโดนตัด และบนมือถือกดยากอยู่แล้ว */
     .role-staff .month-nav #yearInput::-webkit-outer-spin-button,
     .role-staff .month-nav #yearInput::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .role-staff .user-who { flex: 0 1 auto; min-width: 0; max-width: 92px; padding: 4px 8px; font-size: 11.5px; }
+    .role-staff .user-who .ic { display: none; }
+    .role-staff .uw-full { display: none; }
+    .role-staff .uw-short { display: inline; overflow: hidden; text-overflow: ellipsis; }
     .role-staff .app-bar-actions #saveSwapBtn,
     .role-staff .app-bar-actions #refreshBtn,
+    .role-staff .app-bar-actions #logoutBtn,
     .role-staff .app-bar-actions .menu-btn {
-        font-size: 0; padding: 0; min-width: 38px; height: 38px;
-        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 0; padding: 0; min-width: 34px; width: 34px; height: 34px;
+        display: inline-flex; align-items: center; justify-content: center; border-radius: 9px;
     }
-    .role-staff .app-bar-actions #saveSwapBtn .btn-ic,
-    .role-staff .app-bar-actions #refreshBtn .rfr-ic { font-size: 17px; line-height: 1; }
-    .role-staff .app-bar-actions .menu-btn { font-size: 17px; }
+    .role-staff .app-bar-actions .ic { width: 16px; height: 16px; }
+    /* ชื่อมาก่อนปุ่มทั้งหมด (order ไม่ต้องย้าย DOM — จอกว้างยังเรียงเหมือนเดิม) */
+    .role-staff .user-who { order: -1; }
+    .role-staff .app-bar-actions { gap: 4px; }
 
     /* สถานะบนมือถือ — ไม่กินที่บนหัว:
        ปกติ = ไม่แสดง · มีการแก้ค้าง = จุดส้มบนปุ่ม 💾 · ผิดพลาด = แถบเต็มกว้างใต้หัว (สำคัญ ต้องเห็นแน่) */
     .role-staff #swapStatus:not(.err),
-    .role-staff #refreshStatus:not(.err) { display: none; }
+    .role-staff #refreshStatus:not(.err):not(.busy):not(.ok) { display: none; }
     .role-staff #swapStatus.err,
     .role-staff #refreshStatus.err {
         position: fixed; left: 0; right: 0; top: var(--appbar-h, 50px); z-index: 45;
         padding: 5px 10px; font-size: 11px; line-height: 1.35; white-space: normal;
         background: #fef2f2; border-bottom: 1px solid #fecaca;
     }
+    /* กำลังดึง / ดึงเสร็จ = แถบใต้หัวเหมือน error แต่เขียว
+       (บนมือถือปุ่มเหลือแค่ไอคอน 38px — ไม่มีแถบนี้ผู้ใช้ไม่รู้เลยว่าดึงเสร็จหรือยัง) */
+    .role-staff #refreshStatus.busy,
+    .role-staff #refreshStatus.ok {
+        position: fixed; left: 0; right: 0; top: var(--appbar-h, 50px); z-index: 45;
+        padding: 5px 10px; font-size: 11.5px; font-weight: 600; line-height: 1.35; white-space: normal;
+        background: #ecfdf5; border-bottom: 1px solid #a7f3d0; color: var(--primary);
+    }
+    .role-staff #refreshStatus.ok { animation: rfr-done 3s ease-in forwards; }
+
     .role-staff #saveSwapBtn { position: relative; }
     .role-staff #swapStatus.warn ~ #saveSwapBtn::after {   /* ยังไม่ได้บันทึก */
         content: ''; position: absolute; top: 4px; right: 4px;
@@ -876,12 +1061,12 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
 
     /* ลดขนาดตัวหนังสือทั้งหน้าให้พอดีกับจอ */
     .role-staff { font-size: 13.5px; }
-    .role-staff .month-arrow { padding: 0 9px; font-size: 11px; }
+    .role-staff .month-arrow { padding: 0 5px; font-size: 11px; }
     .role-staff .month-nav select,
     .role-staff .month-nav input { padding: 5px 7px; font-size: 12.5px; }
     .role-staff .board-toggle { margin-bottom: 8px; }
     .role-staff .board-toggle-btn { padding: 5px 10px; font-size: 12px; }
-    .role-staff .content-box { padding: 10px 10px 12px; }
+    .role-staff .content-box { --card-pad: 10px; padding: 10px var(--card-pad) 12px; }
     .role-staff .pos-head h2 { font-size: 15px; }
     .role-staff .pos-sub { font-size: 11.5px; }
     .role-staff .pos-state { font-size: 11px; }
@@ -912,8 +1097,13 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
     .role-staff .pos-orig .btn-ic { font-size: 14px; line-height: 1; }
     .role-staff .pos-actions { gap: 5px; margin-left: auto; }
     .role-staff .pos-status-top .pos-state { font-size: 10.5px; padding: 1px 7px; }
-    .role-staff .pos-print.menu-btn { padding: 0 9px; font-size: 14px; min-height: 30px;
-        display: inline-flex; align-items: center; justify-content: center; }
+    .role-staff .pos-actions > .pos-print,
+    .role-staff .pos-actions > .pos-hist {
+        font-size: 0; gap: 0; padding: 0 9px; min-height: 30px;
+        display: inline-flex; align-items: center; justify-content: center;
+    }
+    .role-staff .pos-actions > .pos-print .btn-ic,
+    .role-staff .pos-actions > .pos-hist .btn-ic { font-size: 14px; line-height: 1; }
     .pos-actions button { padding: 5px 9px; font-size: 12px; }
     .board-toggle-btn { padding: 7px 12px; font-size: 13px; }
 
@@ -1048,6 +1238,28 @@ body:not(.printing-paper) .ppr-lb:hover { background: #fffbeb; box-shadow: 0 0 0
 .al-r { background-position: right top, right center, right bottom; }
 
 /* ---- Print: A4 landscape — full-width table, each position on its own page ---- */
+/* หน้าจอกลาง (โน้ตบุ๊ค): แถบบนของแอดมินยาวเกินจนตกบรรทัด — ใช้ชื่อบทบาทแบบสั้น */
+@media (max-width: 1200px) {
+    .role-admin .uw-full { display: none; }
+    .role-admin .uw-short { display: inline; }
+    .role-admin .app-brand { display: none; }
+    /* nowrap: ให้ข้อความสถานะหดแทนการดันกลุ่มปุ่มตกบรรทัด (ตกทีหนึ่ง แถบสูงขึ้น 50px และดันหัวตารางที่เกาะลงตาม) */
+    .role-admin .app-bar-row { flex-wrap: nowrap; }
+}
+
+/* จอแคบกว่านั้น: ตัดคำขยายบนปุ่ม ให้แถบบนยังเป็นแถวเดียว */
+@media (max-width: 1000px) {
+    .role-admin .lbl-long { display: none; }
+    .role-admin .month-nav #monthSelect { min-width: 86px; }
+    .role-admin .month-nav #yearInput { width: 58px; }
+    .role-admin .month-arrow { padding: 0 7px; }   /* แท็บด้านล่างบอกอยู่แล้วว่าหน้าไหน */
+}
+
+/* จอแคบมาก (เก่า/เล็ก): ซ่อนชิปชื่อ — เหลือที่ไม่พอให้เดือน+ปุ่มครบ (ชื่อยังดูได้จาก tooltip ปุ่มออกจากระบบ) */
+@media (max-width: 374px) {
+    .role-staff .user-who { display: none; }
+}
+
 @media print {
     @page { size: A4 landscape; margin: 7mm; }
     html, body { width: 100%; background: #fff; font-size: 11px; }
@@ -1061,7 +1273,7 @@ body:not(.printing-paper) .ppr-lb:hover { background: #fffbeb; box-shadow: 0 0 0
     .pos-block:last-child { page-break-after: auto; break-after: auto; }
     .pos-block.print-skip { display: none !important; }   /* per-position print hides the other tables */
     .pos-block.print-solo { page-break-after: auto; break-after: auto; }
-    .pos-head { margin: 0 0 3px; }
+    .pos-head { margin: 0 0 3px; position: static; }
     .table-scroll { overflow: visible; border: none; }
     .pos-block .table-scroll { max-height: none; overflow: visible; }
     /* table stretches to both edges; fixed layout distributes columns evenly */

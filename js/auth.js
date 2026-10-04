@@ -82,12 +82,13 @@ const Auth = {
         gate.hidden = true; bar.hidden = false;
 
         if (App.isAdmin()) {
-            UI.el('userWho').textContent = '🛠️ ผู้จัดตารางเวร (Admin)';
+            this.setUserWho('ผู้จัดตารางเวร (Admin)', 'Admin');
         } else if (App.isReport()) {
-            UI.el('userWho').textContent = '📊 เจ้าหน้าที่สรุปเวร';
+            this.setUserWho('เจ้าหน้าที่สรุปเวร', 'สรุปเวร');
         } else {
             const s = App.currentStaff(), p = s && App.getPosition(s.pos);
-            UI.el('userWho').textContent = '👤 ' + (s ? s.name : '?') + (p ? ` · ${p.name}` : '');
+            const nm = s ? s.name : '?';
+            this.setUserWho(nm + (p ? ` · ${p.name}` : ''), this.shortName(nm));
             // force staff onto the schedule tab
             document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'schedule'));
             document.querySelectorAll('.tab-panel').forEach(pn => pn.classList.toggle('active', pn.dataset.panel === 'schedule'));
@@ -97,6 +98,19 @@ const Auth = {
         const sb = UI.el('saveSwapBtn'); if (sb) sb.hidden = !App.isStaff();
         const sw = UI.el('swapStatus'); if (sw && !App.isStaff()) { sw.textContent = ''; sw.className = 'publish-status'; }
         this.renderPublishStatus();
+    },
+
+    // ชื่อสั้นสำหรับจอแคบ: ตัดคำนำหน้า (ภก./ภญ./นาย…) เหลือแค่ชื่อต้น
+    shortName(name) {
+        const bare = String(name || '').replace(/^(ภก|ภญ|นาย|นางสาว|นาง|น\.ส|นส)\.?\s*/, '').trim();
+        return (bare.split(/\s+/)[0] || bare || '?');
+    },
+    // เก็บ 2 แบบไว้ใน DOM — CSS เลือกว่าจอไหนโชว์อันไหน (ไม่ต้องให้ JS คอยดูความกว้างจอ)
+    setUserWho(full, short) {
+        const el = UI.el('userWho');
+        if (!el) return;
+        el.innerHTML = `${UI.ic('user')}<span class="uw-full">${UI.esc(full)}</span><span class="uw-short">${UI.esc(short)}</span>`;
+        el.title = full;
     },
 
     // stored admin-password hash from the best source (local data, else published preview)
@@ -295,6 +309,8 @@ const Auth = {
     pushBlob() {
         const c = Object.assign({}, App.data);
         delete c.swapLog;
+        delete c.swapAt;
+        delete c.swapDirty;
         c.swapOverlay = null;
         c.staffBoard = null;
         return c;
@@ -340,23 +356,42 @@ const Auth = {
         const me = App.currentStaff();
         if (!me || !App.posPublished(me.pos)) { UI.setSwapStatus('เดือนนี้ยังไม่เผยแพร่ — ยังบันทึกการแลกไม่ได้', 'err'); return; }
         UI.setSwapStatus('กำลังบันทึก...', '');
-        await this.pushSwap(App.session.staffId);
+        await this.pushSwap();
     },
-    async pushSwap(staffId, retried) {
+
+    // ส่งทุกคนที่เวรถูกแก้ในการยิงครั้งเดียว (แลกเวร = เรา + อีกฝ่าย) — server เขียนทีเดียว แลกค้างครึ่งไม่ได้
+    async pushSwap(retried) {
         if (!this.validUrl()) return;
-        const ym = App.currentKey();
-        const cells = (App.data.staffBoard && App.data.staffBoard[ym] && App.data.staffBoard[ym][staffId]) || {};
-        const st = App.data.staff.find(s => s.id === staffId);
-        // เวลาเผยแพร่ของตารางที่แลกอยู่ — server เทียบกับรอบล่าสุด กันตารางเก่าทับตารางที่เผยแพร่ใหม่
-        const pubAt = String(((App.data.publishedPos || {})[ym] || {})[st && st.pos] || '');
-        const json = await this.postJson({ action: 'swap', ym, staffId, cells, byName: st ? st.name : '', pubAt });
-        if (json.code === 'stale' && !retried) {
-            const r = await this._rebaseSwap(staffId, ym, cells);
-            if (r === 'same') return this.pushSwap(staffId, true);
+        const ym = App.currentKey(), me = App.session.staffId;
+        const ids = App.swapDirtyIds(ym);
+        if (!ids.includes(me)) ids.push(me);
+        const board = (App.data.staffBoard || {})[ym] || {};
+        const atMap = (App.data.swapAt || {})[ym] || {};
+        const mine = App.data.staff.find(s => s.id === me);
+        const pubAt = String(((App.data.publishedPos || {})[ym] || {})[mine && mine.pos] || '');
+        const rows = ids.map(id => {
+            const st = App.data.staff.find(s => s.id === id);
+            return { staffId: id, cells: board[id] || {}, baseAt: atMap[id] || 0, name: st ? st.name : '' };
+        });
+        const json = await this.postJson({ action: 'swap', ym, rows, byName: mine ? mine.name : '', pubAt });
+        if (json.code === 'stale' && !retried && rows.length === 1) {
+            const r = await this._rebaseSwap(me, ym, board[me] || {});
+            if (r === 'same') return this.pushSwap(true);
             if (r === 'changed') { this._unsavedSwap = false; UI.setSwapStatus('Admin เผยแพร่ตารางของคุณใหม่ (มีเวรเปลี่ยน) — โหลดตารางใหม่ให้แล้ว กรุณาแลกเวรอีกครั้ง', 'err'); return; }
         }
-        if (json.ok) { this._unsavedSwap = false; UI.setSwapStatus('บันทึกการแลกเวรแล้ว ✓', 'ok'); }
-        else UI.setSwapStatus('บันทึกไม่สำเร็จ: ' + json.error + (json.code ? '' : ' — กดบันทึกอีกครั้ง'), 'err');
+        if (json.ok) {
+            // เวลาที่ server เขียนจริง → เก็บเป็น baseAt ครั้งต่อไป (ไม่เก็บ = บันทึกครั้งที่สองจะโดน conflict ของตัวเอง)
+            const wrote = Date.parse(json.at || '') || Date.now();
+            const atRoot = App.data.swapAt || (App.data.swapAt = {});
+            const atYm = atRoot[ym] || (atRoot[ym] = {});
+            rows.forEach(r => { atYm[r.staffId] = wrote; });
+            this._unsavedSwap = false;
+            App.swapDirtyClear(ym);
+            SwapUI.justAdded = {};
+            UI.setSwapStatus(rows.length > 1 ? `บันทึกการแลกเวรของ ${rows.length} คนแล้ว ✓` : 'บันทึกการแลกเวรแล้ว ✓', 'ok');
+            return;
+        }
+        UI.setSwapStatus('บันทึกไม่สำเร็จ: ' + json.error + (json.code ? '' : ' — กดบันทึกอีกครั้ง'), 'err');
     },
     // admin เผยแพร่ซ้ำระหว่างที่ staff เปิดหน้าค้าง: ดึงล่าสุด · ตารางเผยแพร่ของคนนี้ไม่เปลี่ยน → การแลกที่ทำไว้ยังใช้ได้ วางกลับให้ ('same')
     // เปลี่ยน → โหลดตารางใหม่ทิ้งการแลกเดิม ('changed') · ดึงไม่ได้ → '' (แสดงข้อความ server ตามเดิม)
@@ -394,7 +429,7 @@ const Auth = {
         if (App.isStaff() && this._unsavedSwap && !confirm('มีการแลกเวรที่ยังไม่บันทึก จะทิ้งแล้วดึงข้อมูลใหม่ไหม?')) return;
         const btn = UI.el('refreshBtn');
         if (btn) { btn.classList.add('loading'); btn.disabled = true; }
-        this.setRefreshStatus('กำลังดึงข้อมูล...', '');
+        this.setRefreshStatus('กำลังดึงข้อมูล...', 'busy');
         try {
             const data = await this.fetchPublished();
             if (!data) { this.setRefreshStatus('ยังไม่มีตารางที่เผยแพร่', 'err'); return; }
@@ -405,7 +440,7 @@ const Auth = {
             UI.setSwapStatus('', '');
             const now = new Date().toISOString();
             localStorage.setItem('ss_lastFetch', now);
-            this.setRefreshStatus('ข้อมูลล่าสุด: ' + this.fmtFetchTime(now), 'ok');
+            this.setRefreshStatus('✓ ข้อมูลล่าสุด: ' + this.fmtFetchTime(now), 'ok');
         } catch (e) {
             this.setRefreshStatus('ดึงไม่สำเร็จ (' + e.message + ') — ยังใช้ข้อมูลในเครื่องได้ กด ⟳ ลองใหม่', 'err');
         } finally {

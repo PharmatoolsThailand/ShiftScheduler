@@ -3,7 +3,7 @@
 // ทำให้ thead เกาะ "หน้าเว็บ" ไม่ได้ · จะล็อกหัวได้ต้องให้กรอบเลื่อนแนวตั้งด้วย ซึ่งทำให้เกิดแถบเลื่อนในตาราง
 // → โคลนเฉพาะแถวหัวมาวางลอยใต้แถบเมนู แล้วเลื่อนแนวนอนตามตารางจริง (ตารางยังยาวเต็ม ไม่มีแถบเลื่อนแนวตั้ง)
 const FloatHead = {
-    MAX_W: 680,
+    MAX_W: 1099,   // ต่ำกว่า 1100 = กรอบตารางเลื่อนซ้าย-ขวาได้ → sticky ใช้ไม่ได้ ต้องโคลน (ตรงกับ media query ของ .table-scroll)
     items: [],
 
     on() { return window.innerWidth <= this.MAX_W; },
@@ -27,7 +27,7 @@ const FloatHead = {
             clone.appendChild(head.cloneNode(true));
             wrap.appendChild(clone);
             document.body.appendChild(wrap);
-            this.items.push({ box, table, head, clone, wrap, w: 0 });
+            this.items.push({ box, table, head, clone, wrap, w: 0, block: box.closest('.pos-block') });
         });
         this.update();
     },
@@ -47,14 +47,17 @@ const FloatHead = {
     place(it) {
         if (!this.on()) { it.wrap.hidden = true; return; }
         const barH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--appbar-h')) || 0;
+        // หัวการ์ดเกาะใต้แถบเมนูอยู่ → หัวคอลัมน์วันที่ต้องลอยต่อจากนั้น ไม่ใช่ชิดแถบเมนู
+        const ph = it.block && it.block.querySelector('.pos-head');
+        const offs = barH + (ph && getComputedStyle(ph).position === 'sticky' ? ph.getBoundingClientRect().height : 0);
         const hr = it.head.getBoundingClientRect(), tr = it.table.getBoundingClientRect();
-        // โชว์เฉพาะตอนหัวจริงเลื่อนพ้นแถบเมนูไปแล้ว และตารางยังไม่หมด
-        const show = hr.top < barH && tr.bottom > barH + hr.height;
+        // โชว์เฉพาะตอนหัวจริงเลื่อนพ้นหัวการ์ดไปแล้ว และตารางยังไม่หมด
+        const show = hr.top < offs && tr.bottom > offs + hr.height;
         it.wrap.hidden = !show;
         if (!show) return;
         if (it.w !== it.table.offsetWidth) this.syncCols(it);
         const br = it.box.getBoundingClientRect();
-        it.wrap.style.cssText = `top:${barH}px; left:${br.left}px; width:${br.width}px; height:${hr.height}px;`;
+        it.wrap.style.cssText = `top:${offs}px; left:${br.left}px; width:${br.width}px; height:${hr.height}px;`;
         it.wrap.scrollLeft = it.box.scrollLeft;   // ใช้ scrollLeft ไม่ใช่ transform — คอลัมน์ชื่อ (sticky left) จะได้ยังล็อกอยู่
     },
 
@@ -63,6 +66,6 @@ const FloatHead = {
     init() {
         // capture: ดักทั้งการเลื่อนหน้าเว็บ และการเลื่อนซ้าย-ขวาในกรอบตาราง (scroll ไม่ bubble แต่ captured ได้)
         window.addEventListener('scroll', () => this.update(), { passive: true, capture: true });
-        window.addEventListener('resize', () => this.build());
+        window.addEventListener('resize', () => { UI.syncPosHeadHeight(); this.build(); });
     }
 };

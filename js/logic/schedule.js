@@ -119,13 +119,30 @@ const Schedule = {
     },
 
     // marker ids used by 2+ staff (same position) on one day → duplicate shift
+    // เวรซ้ำในวันเดียวกัน — คืนรายละเอียดว่าใครถือบ้าง
+    //   เวรที่ 2 กลุ่มใช้ร่วมกัน (split — เช่น smc / บ+ ของจัดยา กับ จพ.เภสัชกรรม) ต้องนับรวมทั้งวงแชร์
+    //   ไม่งั้น 2 กลุ่มลงเวรเดียวกันวันเดียวกันแล้วไม่มีใครเตือน (ต่างคนต่างเห็นว่ากลุ่มตัวเองมีแค่คนเดียว)
+    //   x ไม่นับ: ระบบวางเองคู่กับ ด หลายคนมีพร้อมกันได้ปกติ
+    dupDetail(posId, day) {
+        const ids = {};
+        this.staffForPos(posId).forEach(s => App.getCell(s.id, day).forEach(id => { ids[id] = 1; }));
+        const out = [];
+        Object.keys(ids).forEach(id => {
+            const m = App.getMarker(id);
+            if (!m || App.isNoAfternoonMarker(m)) return;
+            const sp = App.splitForMarker(id);
+            const share = !!sp && (sp.posFirst === posId || sp.posSecond === posId);
+            const pids = share ? [sp.posFirst, sp.posSecond] : [posId];
+            const who = [];
+            pids.forEach(pid => this.staffForPos(pid).forEach(s => {
+                if (App.getCell(s.id, day).includes(id)) who.push({ name: s.name, pos: pid });
+            }));
+            if (who.length >= 2) out.push({ m, who, cross: share && who.some(w => w.pos !== who[0].pos) });
+        });
+        return out;
+    },
     dupMarkersOnDay(posId, day) {
-        const count = {};
-        this.staffForPos(posId).forEach(s =>
-            App.getCell(s.id, day).forEach(id => { count[id] = (count[id] || 0) + 1; }));
-        const dup = new Set();
-        Object.keys(count).forEach(id => { if (count[id] >= 2) dup.add(id); });
-        return dup;
+        return new Set(this.dupDetail(posId, day).map(d => d.m.id));
     },
 
     // total work-shifts (of one position) on a given day — counts each shift (เช้า+บ่าย = 2), x ไม่นับ

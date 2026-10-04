@@ -25,7 +25,9 @@ const App = {
                           // mode 'half' (ค่าเริ่มต้น) = แบ่งครึ่งเดือน ตัวสุ่มจัดให้ · 'free' = admin จัดเอง ตัวสุ่มไม่แตะ แค่เตือนว่าเวรครบไหม
         splitFlip: {},    // { 'YYYY-MM': { splitId: true } } — true = swap which position takes the first half this month
         publishedSchedules: {}, // { 'YYYY-MM': snapshot } — admin's released schedule (frozen at publish, ignores staff swaps) for month-to-month rotation
-        swapLog: {},            // { 'YYYY-MM': [{ day, staffId, byName, before:[ids], after:[ids], at }] } — staff shift-swap history (appended by backend)
+        swapLog: {},            // { 'YYYY-MM': [{ at, by, items:[{ sid, chg:[{d, b:[ids], a:[ids]}] }] }] } — 1 รายการ = 1 การบันทึก (backend diff จากแถว SWAPS ให้ — ไม่เก็บในชีต)
+        swapAt: {},             // { 'YYYY-MM': { staffId: ms } } — เวลาแถวแลกล่าสุดของแต่ละคน → ส่งกลับเป็น baseAt กันบันทึกทับกัน
+        swapDirty: {},          // { 'YYYY-MM': { staffId: 1 } } — คนที่เวรถูกแก้ในเครื่องแต่ยังไม่ได้บันทึก (อยู่ใน data → รีเฟรอสหน้าก็ไม่หาย · ไม่อยู่ใน SECTION_FIELDS จึงไม่ถูกส่งขึ้นชีต)
         locks: {},              // { 'YYYY-MM': { staffId: [dayNumbers] } } — cells set manually by admin → preserved (not re-randomized), shared across drafts
         activeDraft: {},        // { posId: 1|2|3 } — draft ร่างสุ่มที่แต่ละตำแหน่งเลือกดู/แก้ (วันลา+pin ใช้ร่วมทุกร่าง)
         publishedPos: {},       // { posId: 'timestamp' } — เผยแพร่แยกต่อกลุ่ม/ตำแหน่ง (เจ้าหน้าที่เห็นเฉพาะกลุ่มที่เผยแพร่)
@@ -750,8 +752,17 @@ const App = {
         if (!m[staffId]) m[staffId] = {};
         if (ids && ids.length) m[staffId][day] = ids.slice(0, this.MAX_CELL);
         else delete m[staffId][day];
+        if (this.isStaff()) this.swapDirtyAdd(ymKey, staffId);   // ส่งขึ้นชีตเฉพาะคนที่เวรเปลี่ยนจริง
         this.save();
     },
+
+    // ---- คนที่ต้องส่งแถวแลกขึ้นชีต — รวมอีกฝ่ายที่เราแลกเวรด้วย ----
+    swapDirtyAdd(ymKey, staffId) {
+        const r = this.data.swapDirty || (this.data.swapDirty = {});
+        (r[ymKey] || (r[ymKey] = {}))[staffId] = 1;
+    },
+    swapDirtyIds(ymKey) { return Object.keys((this.data.swapDirty || {})[ymKey] || {}); },
+    swapDirtyClear(ymKey) { if (this.data.swapDirty) { delete this.data.swapDirty[ymKey]; this.save(); } },
 
     // ---- manual locks: cells the admin picked by hand are pinned so สุ่ม keeps them ----
     lockCell(ymKey, staffId, day) {
@@ -1114,6 +1125,7 @@ const App = {
             });
         });
         this.data.swapOverlay = null;
+        this.data.swapDirty = {};   // ตารางสร้างใหม่จากชีต = งานที่ยังไม่ได้บันทึกหายไปด้วย — ค้างรายการไว้จะส่งของเก่าทับของใหม่
     },
 
     _postLoad() {

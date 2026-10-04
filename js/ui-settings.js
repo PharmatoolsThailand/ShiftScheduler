@@ -14,7 +14,7 @@ const Settings = {
                 if (pop) pop.hidden = !willOpen;
                 return;
             }
-            // กดรายการในเมนู = ปิดเมนู · แต่ปุ่มปรับขนาดอักษรกดซ้ำได้ (เมนูค้างไว้)
+            // กดรายการในเมนู = ปิดเมนู · กดที่อื่นในกล่องเมนู = ค้างไว้
             if (e.target.closest('.menu-pop')) {
                 if (e.target.closest('.menu-item')) setTimeout(() => this.closeMenus(), 0);
                 return;

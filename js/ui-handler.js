@@ -68,9 +68,29 @@ const UI = {
     },
     boardToggle() {
         return `<div class="board-toggle no-print">
-            <button class="board-toggle-btn${this.boardMode === 'shift' ? ' active' : ''}" data-mode="shift" type="button">📋 ตารางเวร</button>
-            <button class="board-toggle-btn${this.boardMode === 'bo' ? ' active' : ''}" data-mode="bo" type="button">🗂️ ลงเวร Back Office</button>
+            <button class="board-toggle-btn${this.boardMode === 'shift' ? ' active' : ''}" data-mode="shift" type="button">${this.ic('board')} ตารางเวร</button>
+            <button class="board-toggle-btn${this.boardMode === 'bo' ? ' active' : ''}" data-mode="bo" type="button">${this.ic('folder')} ลงเวร Back Office</button>
         </div>`;
+    },
+
+    // ไอคอนเส้น (stroke = สีของปุ่ม) แทนอิโมจิ — คมทุกความละเอียด หน้าตาเหมือนกันทุกเครื่อง
+    IC: {
+        eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+        clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 1.8"/>',
+        print: '<path d="M7 9V3h10v6"/><path d="M7 18H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7" rx="1"/>',
+        board: '<rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',
+        folder: '<path d="M3 7.5a2 2 0 0 1 2-2h3.8l2 2.5H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+        user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>',
+        save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M8 21v-7h8v7"/><path d="M8 3v4h6"/>',
+        random: '<path d="M16 3.5h4.5V8"/><path d="M3.5 20.5 20.5 3.5"/><path d="M20.5 16v4.5H16"/><path d="M14.5 14.5l6 6"/><path d="M3.5 3.5l5 5"/>',
+        globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 2.5 15.4 0 18-2.5-2.6-2.5-15.4 0-18Z"/>',
+        check: '<path d="M20 6.5 9.2 17.3 4 12.1"/>',
+        undo: '<path d="M9 14.5 4 9.5l5-5"/><path d="M4 9.5h10.5a5 5 0 0 1 0 10H10"/>',
+        trash: '<path d="M3.5 6h17"/><path d="M8.5 6V3.8h7V6"/><path d="M18.5 6l-.9 13.3a2 2 0 0 1-2 1.9h-7.2a2 2 0 0 1-2-1.9L5.5 6"/><path d="M10.2 10.5v6.5M13.8 10.5v6.5"/>',
+        pin: '<path d="M12 16.5V22"/><path d="M9.2 2.5h5.6l-.9 5.8 3.6 3.4v1.8H6.5v-1.8l3.6-3.4Z"/>'
+    },
+    ic(name) {
+        return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${this.IC[name] || ''}</svg>`;
     },
 
     // หัวคอลัมน์วันที่เกาะใต้แถบเมนู — ต้องรู้ความสูงจริงของแถบ (ห่อบรรทัดได้ตามความกว้างจอ)
@@ -80,10 +100,19 @@ const UI = {
         document.documentElement.style.setProperty('--appbar-h', Math.round(bar.getBoundingClientRect().height) + 'px');
     },
 
+    // หัวการ์ด (ชื่อกลุ่ม+ปุ่ม) เกาะใต้แถบเมนู → หัวคอลัมน์วันที่ต้องเกาะต่อจากนั้น จึงต้องรู้ความสูงจริงของหัวการ์ด
+    syncPosHeadHeight() {
+        document.querySelectorAll('.pos-block').forEach(b => {
+            const h = b.querySelector('.pos-head');
+            if (h) b.style.setProperty('--poshead-h', Math.round(h.getBoundingClientRect().height) + 'px');
+            else b.style.removeProperty('--poshead-h');
+        });
+    },
+
     renderScheduleTab() {
         this.syncAppBarHeight();
         // หัวลอยจอแคบ — สร้างใหม่หลังตารางถูกวาด (หน้าสรุปเวรไม่ได้โหลดไฟล์นี้ และไม่มีตารางเวร)
-        if (typeof FloatHead !== 'undefined') setTimeout(() => FloatHead.build(), 0);
+        if (typeof FloatHead !== 'undefined') setTimeout(() => { this.syncPosHeadHeight(); FloatHead.build(); }, 0);
         const c = this.el('scheduleContainer');
         const toggle = this.boardToggle();
         if (this.boardMode === 'bo') {   // back office = ไม่กรองตามการเผยแพร่ (ตารางแยก บุคลากรลงเอง)
@@ -115,10 +144,10 @@ const UI = {
         return `<div class="content-box pos-block bo-block" data-pos="${pos.id}">
             <div class="pos-inner">
                 <div class="pos-head">
-                    <h2>${this.esc(pos.name)} <span class="pos-sub">🗂️ Back Office · ${this.monthTitle()}</span></h2>
+                    <h2>${this.esc(pos.name)} <span class="pos-sub">Back Office · ${this.monthTitle()}</span></h2>
                     <div class="pos-actions no-print">
-                        <button class="pos-print btn-secondary" data-pos="${pos.id}" type="button">🖨 พิมพ์</button>
-                        ${App.isAdmin() ? `<button class="bo-save btn-primary" data-pos="${pos.id}" type="button" title="บันทึก+ซิงก์ขึ้น Google Sheet">💾 บันทึก</button>` : ''}
+                        <button class="pos-print btn-secondary" data-pos="${pos.id}" type="button">${this.ic('print')} พิมพ์</button>
+                        ${App.isAdmin() ? `<button class="bo-save btn-primary" data-pos="${pos.id}" type="button" title="บันทึก+ซิงก์ขึ้น Google Sheet">${this.ic('save')} บันทึก</button>` : ''}
                     </div>
                 </div>
                 <span class="table-hint no-print">คลิกช่อง = ลงเวร back office (${App.isStaff() ? 'แถวของตัวเอง' : 'ทุกคน'}) · ใส่ได้ 2/วัน${App.isStaff() ? ' · บันทึกอัตโนมัติในเครื่อง' : ''}</span>
@@ -269,13 +298,11 @@ const UI = {
             // เจ้าหน้าที่: ป้ายสั้น เหลือแค่วันที่ (เวลาเต็มอยู่ใน title) — จะได้อยู่แถวเดียวกับชื่อกลุ่มได้
             if (App.isStaff()) {
                 const day = this.fmtDay(((App.data.publishedPos && App.data.publishedPos[App.currentKey()]) || {})[pos.id]);
-                return `<span class="pos-state ok" title="เผยแพร่เมื่อ ${when}">✓ เผยแพร่${day ? ' ' + day : ''}</span>`;
+                return `<span class="pos-state ok" title="เผยแพร่เมื่อ ${when}">${this.ic('check')} เผยแพร่${day ? ' ' + day : ''}</span>`;
             }
-            return `<span class="pos-state ok">✓ เผยแพร่แล้ว${when ? ' · ' + when : ''}</span>`
-                + `<span class="pos-state-note">เจ้าหน้าที่เห็นตารางนี้และแลกเวรได้</span>`;
+            return `<span class="pos-state ok" title="เจ้าหน้าที่เห็นตารางนี้และแลกเวรได้">${this.ic('check')} เผยแพร่แล้ว${when ? ' · ' + when : ''}</span>`;
         }
-        return `<span class="pos-state draft">● ฉบับร่าง</span>`
-            + `<span class="pos-state-note">${App.isStaff() ? 'ยังแลกเวรไม่ได้' : 'ยังไม่เผยแพร่ — เจ้าหน้าที่ยังไม่เห็นตารางนี้'}</span>`;
+        return `<span class="pos-state draft" title="${App.isStaff() ? 'ยังแลกเวรไม่ได้' : 'ยังไม่เผยแพร่ — เจ้าหน้าที่ยังไม่เห็นตารางนี้'}">● ฉบับร่าง</span>`;
     },
 
     posBlock(pos) {
@@ -294,29 +321,28 @@ const UI = {
                 <div class="pos-head">
                     <h2>${this.esc(pos.name)} <span class="pos-sub">${this.monthTitle()}</span></h2>
                     <div class="pos-actions no-print">
-                        ${App.isStaff() ? `<span class="pos-status pos-status-top no-print">${this.posStatus(pos)}</span>
-                        <button class="pos-orig${orig ? ' active' : ''}" data-pos="${pos.id}" type="button"
-                            title="สลับดูตารางที่เผยแพร่ ก่อนมีการแลกเวร"><span class="btn-ic">👁</span> ตารางต้นฉบับ</button>
-                        <button class="pos-print menu-btn" data-pos="${pos.id}" type="button" title="พิมพ์ตารางนี้">🖨</button>` : ''}
+                        <span class="pos-status pos-status-top no-print">${this.posStatus(pos)}</span>
+                        ${App.isStaff() ? `<button class="pos-orig${orig ? ' active' : ''}" data-pos="${pos.id}" type="button"
+                            title="สลับดูตารางที่เผยแพร่ ก่อนมีการแลกเวร"><span class="btn-ic">${this.ic('eye')}</span> ตารางต้นฉบับ</button>
+                        <button class="pos-hist menu-btn" data-pos="${pos.id}" type="button" title="ประวัติการแลกเวรเดือนนี้"><span class="btn-ic">${this.ic('clock')}</span> ประวัติการแลกเวร</button>
+                        <button class="pos-print menu-btn" data-pos="${pos.id}" type="button" title="พิมพ์ตารางนี้"><span class="btn-ic">${this.ic('print')}</span> พิมพ์ตาราง</button>` : ''}
                         <div class="draft-tabs admin-only" title="สุ่มเปรียบเทียบ 3 ร่างของตำแหน่งนี้ (วันลา+เวรที่ปักหมุด ใช้ร่วมทุกร่าง)">
                             ${[1, 2, 3].map(n => `<button class="draft-tab${App.activeDraftNum(pos.id) === n ? ' active' : ''}" data-pos="${pos.id}" data-draft="${n}" type="button">ร่าง ${n}</button>`).join('')}
                         </div>
-                        <button class="pos-random btn-primary admin-only" data-pos="${pos.id}" type="button">🎲 สุ่มเวร</button>
-                        <button class="pos-save btn-secondary admin-only" data-pos="${pos.id}" type="button" title="บันทึกงานขึ้น Google Sheet (ไม่เผยแพร่ให้เจ้าหน้าที่)">💾 บันทึก</button>
-                        <button class="pos-publish admin-only${App.posPublished(pos.id) ? ' is-pub' : ''}" data-pos="${pos.id}" type="button" title="${App.posPublished(pos.id) ? 'กดเพื่อเผยแพร่ซ้ำ (ทับของเดิม)' : 'เผยแพร่กลุ่มนี้ให้เจ้าหน้าที่ดู'}">${App.posPublished(pos.id) ? '✓ เผยแพร่แล้ว' : '🌐 เผยแพร่'}</button>
+                        <button class="pos-random btn-primary admin-only" data-pos="${pos.id}" type="button">${this.ic('random')} สุ่มเวร</button>
+                        <button class="pos-save btn-secondary admin-only" data-pos="${pos.id}" type="button" title="บันทึกงานขึ้น Google Sheet (ไม่เผยแพร่ให้เจ้าหน้าที่)">${this.ic('save')} บันทึก</button>
+                        <button class="pos-publish admin-only${App.posPublished(pos.id) ? ' is-pub' : ''}" data-pos="${pos.id}" type="button" title="${App.posPublished(pos.id) ? 'กดเพื่อเผยแพร่ซ้ำ (ทับของเดิม)' : 'เผยแพร่กลุ่มนี้ให้เจ้าหน้าที่ดู'}">${App.posPublished(pos.id) ? this.ic('check') + ' เผยแพร่แล้ว' : this.ic('globe') + ' เผยแพร่'}</button>
                         <div class="menu-wrap admin-only">
                             <button class="menu-btn pos-menu-btn" type="button" title="เพิ่มเติม">⋯</button>
                             <div class="menu-pop" hidden>
-                                <button class="menu-item pos-print" data-pos="${pos.id}" type="button">🖨 พิมพ์ตารางนี้</button>
-                                ${App.isAdmin() ? `${App.posPublished(pos.id) ? `<button class="menu-item pos-unpublish" data-pos="${pos.id}" type="button">↩ ยกเลิกเผยแพร่ (เจ้าหน้าที่จะไม่เห็น)</button>` : ''}
-                                <button class="menu-item danger pos-clear" data-pos="${pos.id}" type="button">🗑 ล้างเวรทั้งกลุ่มนี้</button>` : ''}
+                                <button class="menu-item pos-print" data-pos="${pos.id}" type="button">${this.ic('print')} พิมพ์ตารางนี้</button>
+                                <button class="menu-item pos-hist" data-pos="${pos.id}" type="button">${this.ic('clock')} ประวัติการแลกเวร</button>
+                                ${App.isAdmin() ? `${App.posPublished(pos.id) ? `<button class="menu-item pos-unpublish" data-pos="${pos.id}" type="button">${this.ic('undo')} ยกเลิกเผยแพร่ (เจ้าหน้าที่จะไม่เห็น)</button>` : ''}
+                                <button class="menu-item danger pos-clear" data-pos="${pos.id}" type="button">${this.ic('trash')} ล้างเวรทั้งกลุ่มนี้</button>` : ''}
                             </div>
                         </div>
                     </div>
                 </div>
-                ${App.isStaff() ? '' : `<div class="pos-status no-print">${this.posStatus(pos)}</div>`}
-                ${orig || App.isStaff() ? ''
-                : `<span class="table-hint no-print">คลิกช่อง = เลือกเวร (ใส่ได้ 2) · ดับเบิลคลิกชื่อ = แก้ไข${App.isAdmin() ? ' · คลิกหัววันที่ = เพิ่ม/ลบวันหยุด' : ''} · <span class="hint-wk">เสาร์-อาทิตย์</span> <span class="hint-hol">วันหยุด</span> (ชี้ดูชื่อวันหยุด)</span>`}
                 ${body}
                 <div class="legend-bar no-print">
                     <span class="legend-label">เครื่องหมาย:</span>
@@ -410,13 +436,14 @@ const UI = {
         const ids = App.getCell(staffId, day);
         if (!ids.length) return '';
         const staff = App.data.staff.find(s => s.id === staffId);
-        const dup = staff ? Schedule.dupMarkersOnDay(staff.pos, day) : null;
+        const dupBy = {};
+        if (staff) Schedule.dupDetail(staff.pos, day).forEach(d => { dupBy[d.m.id] = d; });
         const cat = Schedule.dayCategory(App.data.year, App.data.month, day);
         const chips = this.sortMarkIds(ids, cat).map(id => {
             const m = App.getMarker(id);
             if (!m) return '';
-            const isDup = dup && dup.has(id);
-            return `<span class="mk-chip${isDup ? ' dup' : ''}" style="background:${m.color}"${isDup ? ' title="เวรซ้ำกับคนอื่นในวันนี้"' : ''}>${this.markerInner(m)}</span>`;
+            const d = dupBy[id];
+            return `<span class="mk-chip${d ? ' dup' : ''}" style="background:${m.color}"${d ? ` title="${this.esc(this.dupTitle(d))}"` : ''}>${this.markerInner(m)}</span>`;
         }).join('');
         return `<span class="cell-fit">${chips}</span>`;   // wrap เสมอ: ไม่พอดีช่อง → พับ 2 แถว · พอดี → แถวเดียว
     },
@@ -466,14 +493,31 @@ const UI = {
     },
 
     // ✓ = ครบ · ขาด = โชว์ "สัญลักษณ์เวรที่ขาด" จริง (chip + deco) · ว่าง = วันนี้ไม่ได้ตั้งบังคับ
+    // ชื่อคนที่ถือเวรซ้ำ — ซ้ำข้ามกลุ่มบอกชื่อกลุ่มกำกับ (ไม่งั้นหาไม่เจอว่าอีกคนอยู่กลุ่มไหน)
+    dupTitle(d) {
+        const who = d.who.map(w => {
+            const p = d.cross ? App.getPosition(w.pos) : null;
+            return w.name + (p ? ` (${p.name})` : '');
+        }).join(' · ');
+        return (d.cross ? 'เวรซ้ำข้ามกลุ่ม: ' : 'เวรซ้ำในวันนี้: ') + who;
+    },
+
     reqState(posId, day) {
         const { year, month } = App.data;
-        const missing = Schedule.requiredMissing(posId, year, month, day);
-        if (missing === null) return { cls: 'req', txt: '', title: '' };
-        if (!missing.length) return { cls: 'req ok', txt: '✓', title: 'ครบเวรบังคับ' };
-        const chips = missing.map(m => `<span class="mk-chip req-mk" style="background:${m.color}">${this.markerInner(m)}</span>`).join('');
-        const title = 'ขาด: ' + missing.map(m => this.markerDesc(m)).join(' · ');
-        return { cls: 'req bad', txt: `<span class="req-miss">${chips}</span>`, title };
+        const miss = Schedule.requiredMissing(posId, year, month, day);   // null = วันนี้ไม่มีเวรบังคับ
+        const missing = miss || [];
+        const dups = Schedule.dupDetail(posId, day);
+        if (!missing.length && !dups.length) {
+            return miss === null ? { cls: 'req', txt: '', title: '' }
+                : { cls: 'req ok', txt: '✓', title: 'ครบเวรบังคับ' };
+        }
+        const chip = (m, cls) => `<span class="mk-chip ${cls}" style="background:${m.color}">${this.markerInner(m)}</span>`;
+        const txt = missing.map(m => chip(m, 'req-mk')).join('') + dups.map(d => chip(d.m, 'req-dup')).join('');
+        const title = [
+            missing.length ? 'ขาด: ' + missing.map(m => this.markerDesc(m)).join(' · ') : '',
+            dups.length ? dups.map(d => this.markerDesc(d.m) + ' → ' + this.dupTitle(d)).join(' · ') : ''
+        ].filter(Boolean).join('  ·  ');
+        return { cls: 'req ' + (missing.length ? 'bad' : 'warn'), txt: `<span class="req-miss">${txt}</span>`, title };
     },
 
     setReqCell(table, posId, day) {
@@ -548,7 +592,7 @@ const UI = {
             <div class="cp-current">${current}</div>
             <div class="cp-pick-wrap">${picks || '<span class="muted-note">ไม่มีเครื่องหมาย</span>'}</div>
             <div class="cp-foot">
-                ${App.isAdmin() ? `<button class="cp-pin${App.isLockedCell(App.currentKey(), staffId, day) ? ' on' : ''}" type="button" title="ปักหมุดกันสุ่มทับ (ตั้งก่อนกดสุ่ม)">${App.isLockedCell(App.currentKey(), staffId, day) ? '📌 ปักหมุดอยู่' : '📌 ปักหมุด'}</button>` : ''}
+                ${App.isAdmin() ? `<button class="cp-pin${App.isLockedCell(App.currentKey(), staffId, day) ? ' on' : ''}" type="button" title="ปักหมุดกันสุ่มทับ (ตั้งก่อนกดสุ่ม)">${this.ic('pin')} ${App.isLockedCell(App.currentKey(), staffId, day) ? 'ปักหมุดอยู่' : 'ปักหมุด'}</button>` : ''}
                 <button class="cp-clear" type="button">ลบทั้งหมด</button>
                 <button class="cp-close" type="button">เสร็จ</button>
             </div>`;
@@ -573,9 +617,21 @@ const UI = {
         return 'ด ห้ามอยู่ช่องเดียวกับเวรเช้า/กลางวัน';
     },
 
+    // เจ้าหน้าที่ลงเวรของตัวเอง: เวรที่คนอื่นถืออยู่ → ถามก่อนว่าเอามาจากใคร แล้วย้ายให้ครั้งเดียว (ไม่ต้อง login อีกคน)
     addToCell(markerId) {
         if (!this.editing) return;
-        const { staffId, day } = this.editing;
+        const { staffId, day, posId } = this.editing;
+        if (App.isStaff() && staffId === App.session.staffId) {
+            SwapUI.askTake(markerId, day, posId, from => {
+                if (from) SwapUI.takeFrom(from, day, markerId, posId);
+                this.addCellAt(staffId, day, posId, markerId);
+            });
+            return;
+        }
+        this.addCellAt(staffId, day, posId, markerId);
+    },
+
+    addCellAt(staffId, day, posId, markerId) {
         const arr = App.getCell(staffId, day);
         const staffFree = App.isStaff();   // หน้าแลกเปลี่ยน: ลงอิสระ ไม่จำกัดเวร/วัน + ไม่เช็คคู่ชน
         const cap = staffFree ? App.MAX_CELL : 2;
@@ -587,14 +643,15 @@ const UI = {
         }
         arr.push(markerId);
         App.setCell(staffId, day, arr);
-        this.autoLinkNight(markerId);
-        this.afterCellChange();
+        if (staffFree) SwapUI.justAdded[day + ':' + markerId] = 1;   // เพิ่งลงเอง → เอาออกไม่ต้องถามว่ายกให้ใคร
+        this.autoLinkNightFor(staffId, posId, day, markerId);
+        this.afterCellChangeAt(staffId, day, posId);
     },
 
     // เวรดึกเป็นคู่: ลง ด วันนี้ → เติม X วันก่อน · ลง X วันนี้ → เติม ด วันถัดไป
     // find the target cell for the night partner (rolls over to prev/next month)
-    nightPartnerTarget(m) {
-        const { posId } = this.editing;
+    nightPartnerTarget(m) { return this.nightPartnerTargetAt(m, this.editing.posId, this.editing.day); },
+    nightPartnerTargetAt(m, posId, day) {
         let partnerText, delta;
         if (App.isNoMorningMarker(m)) { partnerText = 'x'; delta = -1; }       // ด → x เมื่อวาน
         else if (App.isNoAfternoonMarker(m)) { partnerText = 'ด'; delta = 1; } // x → ด พรุ่งนี้
@@ -602,15 +659,15 @@ const UI = {
         const partner = Schedule.markersForPos(posId).find(mk =>
             (mk.text || '').trim().toLowerCase() === partnerText.toLowerCase());
         if (!partner) return null;
-        const t = Schedule.shiftDate(App.data.year, App.data.month, this.editing.day, delta);
+        const t = Schedule.shiftDate(App.data.year, App.data.month, day, delta);
         return { partner, key: App.ymKey(t.year, t.month), day: t.day };
     },
 
-    autoLinkNight(markerId) {
+    autoLinkNight(markerId) { const e = this.editing; return this.autoLinkNightFor(e.staffId, e.posId, e.day, markerId); },
+    autoLinkNightFor(staffId, posId, day, markerId) {
         const m = App.getMarker(markerId);
-        const tgt = m && this.nightPartnerTarget(m);
+        const tgt = m && this.nightPartnerTargetAt(m, posId, day);
         if (!tgt) return;
-        const { staffId, posId } = this.editing;
         const tArr = App.getCellIn(tgt.key, staffId, tgt.day);
         if (tArr.includes(tgt.partner.id) || tArr.length >= App.MAX_CELL) return;
         const [ty, tm] = tgt.key.split('-').map(Number);
@@ -671,11 +728,11 @@ const UI = {
     },
 
     // ลบคู่: เอา ด ออก → ลบ X วันก่อน · เอา X ออก → ลบ ด วันถัดไป
-    autoUnlinkNight(markerId) {
+    autoUnlinkNight(markerId) { const e = this.editing; return this.autoUnlinkNightFor(e.staffId, e.posId, e.day, markerId); },
+    autoUnlinkNightFor(staffId, posId, day, markerId) {
         const m = App.getMarker(markerId);
-        const tgt = m && this.nightPartnerTarget(m);
+        const tgt = m && this.nightPartnerTargetAt(m, posId, day);
         if (!tgt) return;
-        const { staffId, posId } = this.editing;
         const tArr = App.getCellIn(tgt.key, staffId, tgt.day);
         const i = tArr.indexOf(tgt.partner.id);
         if (i < 0) return;
@@ -686,31 +743,47 @@ const UI = {
 
     removeFromCell(idx) {
         if (!this.editing) return;
-        const { staffId, day } = this.editing;
-        const arr = App.getCell(staffId, day);
-        const removed = arr[idx];
-        arr.splice(idx, 1);
-        App.setCell(staffId, day, arr);
-        this.unpinIfEmpty(App.currentKey(), staffId, day);
-        if (removed) this.autoUnlinkNight(removed);
-        this.afterCellChange();
+        const { staffId, day, posId } = this.editing;
+        const removed = App.getCell(staffId, day)[idx];
+        if (App.isStaff() && staffId === App.session.staffId && removed) {
+            SwapUI.askGive(removed, day, posId, to => {
+                this.dropCellAt(staffId, day, posId, removed);
+                if (to) SwapUI.giveTo(to, day, removed, posId);
+            });
+            return;
+        }
+        this.dropCellAt(staffId, day, posId, removed);
     },
 
+    // เอาออกด้วย id ไม่ใช้ index — หลัง popup ยืนยัน ลำดับในช่องอาจเปลี่ยนไปแล้ว
+    dropCellAt(staffId, day, posId, markerId) {
+        const arr = App.getCell(staffId, day);
+        const i = arr.indexOf(markerId);
+        if (i < 0) return;
+        arr.splice(i, 1);
+        App.setCell(staffId, day, arr);
+        this.unpinIfEmpty(App.currentKey(), staffId, day);
+        delete SwapUI.justAdded[day + ':' + markerId];
+        this.autoUnlinkNightFor(staffId, posId, day, markerId);
+        this.afterCellChangeAt(staffId, day, posId);
+    },
+
+    // ลบทั้งหมด = เอาออกเฉย ๆ ไม่ถามว่ายกให้ใคร (การยกเวรให้ใช้ปุ่ม × ทีละเวร)
     clearCell() {
         if (!this.editing) return;
-        const { staffId, day } = this.editing;
+        const { staffId, day, posId } = this.editing;
         const removed = App.getCell(staffId, day);
         App.setCell(staffId, day, []);
         this.unpinIfEmpty(App.currentKey(), staffId, day);
-        removed.forEach(id => this.autoUnlinkNight(id));
-        this.afterCellChange();
+        removed.forEach(id => { delete SwapUI.justAdded[day + ':' + id]; this.autoUnlinkNightFor(staffId, posId, day, id); });
+        this.afterCellChangeAt(staffId, day, posId);
     },
 
-    afterCellChange() {
-        const { staffId, day, posId } = this.editing;
+    afterCellChange() { const e = this.editing; this.afterCellChangeAt(e.staffId, e.day, e.posId); },
+    afterCellChangeAt(staffId, day, posId) {
         this.stripRedundantX(staffId, day);   // บ่ายต่อดึก: มีทั้ง x และบ่ายในช่อง → เอา x ออก (ด วันถัดไปคงเดิม)
         this.refreshCell(staffId, day, posId);
-        this.renderPopover();
+        if (this.editing) this.renderPopover();   // popup อาจปิดไปแล้วหลังกดยืนยันแลกเวร
         if (App.isStaff()) { Auth._unsavedSwap = true; this.setSwapStatus('● แก้ไขแล้ว — กด 💾 บันทึกการแลกเวร', 'warn'); }
     },
 
