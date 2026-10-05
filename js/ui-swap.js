@@ -8,13 +8,30 @@ const SwapUI = {
     justAdded: {},   // 'day:markerId' ที่เพิ่งลงในรอบที่ยังไม่บันทึก → เอาออกเองไม่ต้องถาม
 
     me() { return App.session.staffId; },
-    others(posId) { return App.data.staff.filter(s => s.pos === posId && s.id !== this.me()); },
-    holders(posId, day, markerId) { return this.others(posId).filter(s => App.getCell(s.id, day).includes(markerId)); },
+    // เวรที่ 2 กลุ่มใช้ร่วมกัน (บ+ / smc ของจัดยา กับ จพ.เภสัชกรรม) แลกข้ามกลุ่มได้ → คู่แลกมาจากทุกกลุ่มในวงแชร์
+    // กลุ่มที่ยังไม่เผยแพร่ตัดออก: ตารางยังไม่นิ่ง + เจ้าหน้าที่มองไม่เห็น แลกไปก็ไม่มีใครรู้
+    posPool(posId, markerId) {
+        const sp = App.splitForMarker(markerId);
+        if (!sp || (sp.posFirst !== posId && sp.posSecond !== posId)) return [posId];
+        return [sp.posFirst, sp.posSecond]
+            .filter((p, i, a) => p && a.indexOf(p) === i)
+            .filter(p => p === posId || App.posPublished(p));
+    },
+    others(posId, markerId) {
+        const pool = this.posPool(posId, markerId);
+        return App.data.staff.filter(s => pool.indexOf(s.pos) >= 0 && s.id !== this.me());
+    },
+    holders(posId, day, markerId) { return this.others(posId, markerId).filter(s => App.getCell(s.id, day).includes(markerId)); },
     // ผู้รับเวร: ยังไม่มีเวรนี้ในวันนั้น · ช่องยังไม่เต็ม (ไม่งั้นยกให้แล้วเวรหายเฉย ๆ) · ไม่ใช่คนที่ตั้งว่าไม่ลงเวร
     receivers(posId, day, markerId) {
-        return this.others(posId).filter(s => !s.inactive
+        return this.others(posId, markerId).filter(s => !s.inactive
             && !App.getCell(s.id, day).includes(markerId)
             && App.getCell(s.id, day).length < App.MAX_CELL);
+    },
+    // กลุ่มของคนคนนั้น — แลกข้ามกลุ่มต้องใช้กลุ่มของเจ้าตัว ไม่ใช่กลุ่มของคนที่กด (คนละตาราง/คนละชุดเครื่องหมาย)
+    posOf(staffId, fallback) {
+        const st = App.data.staff.find(s => s.id === staffId);
+        return (st && st.pos) || fallback;
     },
 
     dayLabel(day) {
@@ -65,11 +82,15 @@ const SwapUI = {
         const take = a.kind === 'take';
         const meName = (App.currentStaff() || {}).name || 'คุณ';
         const other = a.list.find(s => s.id === a.sel);
-        const opts = a.list.map(s => `
+        const myPos = (App.currentStaff() || {}).pos;
+        const opts = a.list.map(s => {
+            const grp = s.pos === myPos ? '' : `<small class="sw-grp">${UI.esc((App.getPosition(s.pos) || {}).name || '')}</small>`;
+            return `
             <button class="sw-opt${a.sel === s.id ? ' on' : ''}" data-pick="${s.id}" type="button">
-                <span class="sw-nm">${UI.esc(s.name)}</span>
+                <span class="sw-nm">${UI.esc(s.name)}${grp}</span>
                 <span class="sw-has">${this.cellChips(s.id, a.day)}</span>
-            </button>`).join('');
+            </button>`;
+        }).join('');
         // เอาเวรมา = ต้องเลือกคนให้ได้ (ไม่มีทางเลือก "ลงเวรเพิ่มเอง" — กันเวรซ้ำกับคนที่ถืออยู่)
         const none = take ? '' : `
             <button class="sw-opt sw-opt-none${a.sel === '' ? ' on' : ''}" data-pick="" type="button">
@@ -111,18 +132,22 @@ const SwapUI = {
 
     // ---- ย้ายเวรของอีกฝ่าย (เรียกจาก ui-handler หลังยืนยัน) ---------------
     takeFrom(staffId, day, markerId, posId) {
+        const pos = this.posOf(staffId, posId);
         const arr = App.getCell(staffId, day).filter(id => id !== markerId);
         App.setCell(staffId, day, arr);
-        UI.autoUnlinkNightFor(staffId, posId, day, markerId);   // ด ที่ถูกย้าย → x วันก่อนของคนนั้นต้องหายด้วย
+        UI.autoUnlinkNightFor(staffId, pos, day, markerId);   // ด ที่ถูกย้าย → x วันก่อนของคนนั้นต้องหายด้วย
         UI.unpinIfEmpty(App.currentKey(), staffId, day);
+        UI.refreshCell(staffId, day, pos);   // อีกฝ่ายอยู่คนละแถว (ข้ามกลุ่ม = คนละตาราง) ต้องสั่งวาดเอง
     },
     giveTo(staffId, day, markerId, posId) {
+        const pos = this.posOf(staffId, posId);
         const arr = App.getCell(staffId, day);
         if (arr.includes(markerId) || arr.length >= App.MAX_CELL) return;
         arr.push(markerId);
         App.setCell(staffId, day, arr);
-        UI.autoLinkNightFor(staffId, posId, day, markerId);
+        UI.autoLinkNightFor(staffId, pos, day, markerId);
         UI.stripRedundantX(staffId, day);
+        UI.refreshCell(staffId, day, pos);
     },
 
     // ---- ประวัติการแลก (อ่านจาก data.swapLog ที่ backend สร้างไว้) --------
@@ -143,13 +168,16 @@ const SwapUI = {
     },
     // 1 ก้อน = 1 การบันทึก (แลกพร้อมกัน 10 คู่ก็ยังนับเป็นครั้งเดียว) ข้างในไล่เป็นบรรทัด
     histList() {
-        const nameOf = {};
-        App.data.staff.filter(s => s.pos === this.histPos).forEach(s => { nameOf[s.id] = s.name; });
+        const nameOf = {}, inPos = {};
+        App.data.staff.forEach(s => {
+            nameOf[s.id] = s.name;                      // ทุกกลุ่ม — เวรแชร์แลกข้ามกลุ่มได้
+            if (s.pos === this.histPos) inPos[s.id] = 1;
+        });
         const log = (App.data.swapLog || {})[App.currentKey()] || [];
         const out = [];
         log.forEach(e => {
-            const items = (e.items || []).filter(it => it.sid in nameOf);
-            if (items.length) out.push({ at: e.at, by: e.by, items, nameOf });
+            const items = e.items || [];
+            if (items.some(it => it.sid in inPos)) out.push({ at: e.at, by: e.by, items, nameOf });
         });
         return out;
     },

@@ -67,6 +67,7 @@ body {
 .month-arrow:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
 .draft-tabs { display: flex; gap: 0; }
 .draft-tab {
+    position: relative;   /* รองรับจุดบอกว่าร่างไหนถูกเผยแพร่ */
     border: 1px solid var(--border); background: #fff; color: var(--text-muted);
     cursor: pointer; font-family: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; line-height: 1;
 }
@@ -74,7 +75,13 @@ body {
 .draft-tab:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
 .draft-tab:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .draft-tab:hover { color: var(--primary); }
+/* จุดเขียวมุมขวาบน = ร่างที่เผยแพร่อยู่ */
+.draft-tab.is-pub::after {
+    content: ''; position: absolute; top: 3px; right: 3px;
+    width: 6px; height: 6px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 1.5px #fff;
+}
 .draft-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.draft-tab.active.is-pub::after { background: #fff; box-shadow: 0 0 0 1.5px var(--primary); }
 .ctrl-group input, .ctrl-group select {
     font-family: inherit; font-size: 15px; padding: 8px 10px;
     border: 1px solid var(--border); border-radius: var(--radius-sm);
@@ -446,6 +453,7 @@ th.total-col { background: #0a655a; }
 .sw-opt:hover { border-color: var(--secondary); background: #f0fdfa; }
 .sw-opt.on { border-color: var(--primary); background: #ecfdf5; box-shadow: inset 0 0 0 1px var(--primary); }
 .sw-opt .sw-nm { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sw-opt .sw-grp { display: block; font-weight: 500; font-size: 11.5px; color: var(--text-muted); }
 .sw-opt-none .sw-nm { font-weight: 500; color: var(--text-muted); }
 .sw-has { display: flex; align-items: center; gap: 3px; flex: 0 0 auto; }
 .sw-chip {
@@ -528,7 +536,8 @@ th.total-col { background: #0a655a; }
 
 /* สถานะการเผยแพร่ใต้ชื่อกลุ่มงาน */
 .pos-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 2px 0 6px; }
-.pos-head .pos-status { margin: 0 auto 0 0; }   /* ชิดชื่อกลุ่ม ดันปุ่มที่เหลือไปขวา */
+.pos-head .pos-status { margin: 0; flex: 0 0 auto; }
+.pos-head .pos-actions { margin-left: auto; }   /* ปุ่มชิดขวา ป้ายสถานะติดชื่อกลุ่ม */
 .pos-state { display: inline-flex; align-items: center; gap: 4px; }
 .pos-state .ic { width: 14px; height: 14px; }
 .pos-state { font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; }
@@ -1107,6 +1116,75 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
     .pos-actions button { padding: 5px 9px; font-size: 12px; }
     .board-toggle-btn { padding: 7px 12px; font-size: 13px; }
 
+    /* ---- หน้าแอดมินบนมือถือ ----
+       เดิมแถบบนเป็น nowrap (ใส่ไว้แก้จอ 1024 ตกบรรทัด) → จอ 390 กลายเป็นล้นออกนอกจอ 657px
+       แก้ด้วยการย่อปุ่มเหลือไอคอนและซ่อนของที่ไม่จำเป็น แทนการปล่อยให้ล้น */
+    .role-admin .app-bar-row { padding: 6px 10px; gap: 8px; }
+    .role-admin .app-brand { display: none; }
+    .role-admin .user-who { display: none; }                 /* แคบเกินไป — ดูชื่อได้จากปุ่มออกจากระบบ */
+    .role-admin .app-bar-actions { gap: 4px; flex: 0 0 auto; width: auto; }
+    .role-admin .app-bar-actions #saveSettingsBtn,
+    .role-admin .app-bar-actions #refreshBtn,
+    .role-admin .app-bar-actions #logoutBtn,
+    .role-admin .app-bar-actions .menu-btn {
+        font-size: 0; padding: 0; min-width: 32px; width: 32px; height: 32px;
+        display: inline-flex; align-items: center; justify-content: center; border-radius: 9px;
+    }
+    .role-admin .app-bar-actions .ic { width: 16px; height: 16px; }
+    .role-admin .month-nav { flex: 0 1 auto; gap: 3px; }
+    .role-admin .month-arrow { flex: 0 0 auto; padding: 0 5px; font-size: 11px; }
+    .role-admin .month-nav select,
+    .role-admin .month-nav input { padding: 5px 7px; font-size: 12.5px; }
+    .role-admin .month-nav #monthSelect { flex: 0 1 auto; width: 68px; min-width: 56px; }
+    .role-admin .month-nav #yearInput { flex: 0 0 auto; width: 40px; }
+    .role-admin .month-nav #yearInput::-webkit-outer-spin-button,
+    .role-admin .month-nav #yearInput::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    /* ข้อความสรุปการเผยแพร่ไม่กินที่บนหัว (แต่ละการ์ดมีป้ายของตัวเอง) · ผลการบันทึกโผล่เป็นแถบใต้หัว */
+    .role-admin #publishStatus:not(.ok):not(.err):not(.warn) { display: none; }
+    .role-admin #refreshStatus:not(.err):not(.busy):not(.ok) { display: none; }
+    .role-admin #refreshStatus.busy,
+    .role-admin #refreshStatus.ok,
+    .role-admin #refreshStatus.err,
+    .role-admin #publishStatus.ok,
+    .role-admin #publishStatus.err,
+    .role-admin #publishStatus.warn {
+        position: fixed; left: 0; right: 0; top: var(--appbar-h, 50px); z-index: 45;
+        padding: 5px 10px; font-size: 11.5px; line-height: 1.35; white-space: normal;
+        background: #ecfdf5; border-bottom: 1px solid #a7f3d0;
+    }
+    .role-admin #publishStatus.err,
+    .role-admin #refreshStatus.err { background: #fef2f2; border-bottom-color: #fecaca; }
+    .role-admin #refreshStatus.ok { animation: rfr-done 3s ease-in forwards; }
+
+    /* แท็บ: ซ่อนไอคอนเอาที่ไปให้ข้อความ — 5 แท็บจะพอดีจอ ไม่โดนตัดกลางคำ */
+    .role-admin .tab-btn { padding: 8px 10px; font-size: 12.5px; gap: 0; }
+    .role-admin .tab-btn .ic { display: none; }
+
+    /* หัวการ์ด: แถวบน = ชื่อกลุ่ม+เดือน+สถานะ · แถวล่าง = ร่าง+ปุ่ม (เดิมกระจายเป็น 3 แถว สูง 132px) */
+    .role-admin .pos-head { flex-wrap: wrap; row-gap: 6px; column-gap: 8px; }
+    .role-admin .pos-head h2 { flex: 1 1 50%; min-width: 0; font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .role-admin .pos-sub { display: inline; font-size: 12px; }
+    .role-admin .pos-head .pos-status { flex: 0 0 auto; }
+    .role-admin .pos-state { font-size: 11px; padding: 1px 8px; }
+    .role-admin .pos-actions { flex: 1 1 100%; justify-content: flex-end; flex-wrap: nowrap; gap: 3px; margin-left: 0; }
+    .role-admin .draft-tabs { flex: 0 1 auto; min-width: 0; margin-right: auto; overflow: hidden; }
+    .role-admin .draft-tab { padding: 4px 6px; font-size: 11px; }
+    .role-admin .pos-actions .pos-random,
+    .role-admin .pos-actions .pos-save {
+        font-size: 0; gap: 0; padding: 0; width: 32px; min-width: 32px; height: 29px; overflow: hidden;
+        display: inline-flex; align-items: center; justify-content: center;
+    }
+    .role-admin .pos-actions .pos-random .ic,
+    .role-admin .pos-actions .pos-save .ic { width: 15px; height: 15px; }
+    .role-admin .pos-actions button { padding: 5px 8px; font-size: 11.5px; gap: 4px; }
+    .role-admin .pos-actions .ic { width: 14px; height: 14px; }
+    .role-admin .pos-actions .menu-btn { padding: 0 8px; min-height: 29px; }   /* ไม่งั้นเตี้ยกว่าปุ่มข้าง 10px */
+
+    .role-admin .content-box { padding: 10px 10px 12px; }
+    .role-admin .pos-block { --card-pad: 10px; }
+    .role-admin .board-toggle-btn { padding: 6px 11px; font-size: 12.5px; }
+    .role-admin .legend-label, .role-admin .legend-item { font-size: 10.5px; }
+
     /* ตารางกว้างเกินจอ → เลื่อนซ้าย-ขวา · คอลัมน์ชื่อ (แรก) sticky ล็อกไว้ดูชื่อ */
     .schedule-table { width: max-content; min-width: 100%; font-size: 12px; }
     .schedule-table .staff-col { width: 96px; min-width: 96px; padding: 4px 4px 4px 6px; }
@@ -1258,6 +1336,14 @@ body:not(.printing-paper) .ppr-lb:hover { background: #fffbeb; box-shadow: 0 0 0
 /* จอแคบมาก (เก่า/เล็ก): ซ่อนชิปชื่อ — เหลือที่ไม่พอให้เดือน+ปุ่มครบ (ชื่อยังดูได้จาก tooltip ปุ่มออกจากระบบ) */
 @media (max-width: 374px) {
     .role-staff .user-who { display: none; }
+
+    /* หน้าแอดมินบนจอแคบมาก: แถบบนกับแท็บยังล้นอยู่ ~25px */
+    .role-admin #changePassBtn { display: none; }   /* เปลี่ยนรหัส = งานนานๆครั้ง · หมุนจอแนวนอนหรือใช้คอมก็กลับมา */
+    .role-admin .tab-btn { padding: 8px 7px; font-size: 12px; }
+    .role-admin .app-bar-actions { gap: 3px; }
+    .role-admin .month-nav #monthSelect { width: 62px; min-width: 52px; }
+    .role-admin .month-nav #yearInput { width: 38px; }
+    .role-admin .month-arrow { padding: 0 4px; }
 }
 
 @media print {

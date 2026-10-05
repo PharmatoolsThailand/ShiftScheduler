@@ -43,15 +43,18 @@ const Auth = {
         } finally { if (timer) clearTimeout(timer); }
     },
 
-    async postJson(body, tries) {
-        tries = tries || 3;
+    // opt.timeouts = เพดานเวลาต่อรอบ (รอบแรกสั้น ยิงใหม่เร็วกว่ารอเส้นที่ค้าง — ใช้ได้เพราะฝั่ง server ยิงซ้ำไม่ซ้ำข้อมูล)
+    async postJson(body, opt) {
+        opt = opt || {};
+        const ms = opt.timeouts && opt.timeouts.length ? opt.timeouts : [this.POST_TIMEOUT];
+        const tries = opt.tries || Math.max(3, ms.length);
         let lastErr = 'ไม่ทราบสาเหตุ';
         for (let i = 0; i < tries; i++) {
             try {
                 const r = await this._fetchTimed(this.getUrl(), {
                     method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify(body)
-                }, this.POST_TIMEOUT);
+                }, ms[Math.min(i, ms.length - 1)]);
                 let json = null;
                 if (!this._isHtml(r.text)) { try { json = JSON.parse(r.text); } catch (e) { json = null; } }
                 if (json && json.ok) return json;
@@ -360,52 +363,8 @@ const Auth = {
     },
 
     // ส่งทุกคนที่เวรถูกแก้ในการยิงครั้งเดียว (แลกเวร = เรา + อีกฝ่าย) — server เขียนทีเดียว แลกค้างครึ่งไม่ได้
-    async pushSwap(retried) {
-        if (!this.validUrl()) return;
-        const ym = App.currentKey(), me = App.session.staffId;
-        const ids = App.swapDirtyIds(ym);
-        if (!ids.includes(me)) ids.push(me);
-        const board = (App.data.staffBoard || {})[ym] || {};
-        const atMap = (App.data.swapAt || {})[ym] || {};
-        const mine = App.data.staff.find(s => s.id === me);
-        const pubAt = String(((App.data.publishedPos || {})[ym] || {})[mine && mine.pos] || '');
-        const rows = ids.map(id => {
-            const st = App.data.staff.find(s => s.id === id);
-            return { staffId: id, cells: board[id] || {}, baseAt: atMap[id] || 0, name: st ? st.name : '' };
-        });
-        const json = await this.postJson({ action: 'swap', ym, rows, byName: mine ? mine.name : '', pubAt });
-        if (json.code === 'stale' && !retried && rows.length === 1) {
-            const r = await this._rebaseSwap(me, ym, board[me] || {});
-            if (r === 'same') return this.pushSwap(true);
-            if (r === 'changed') { this._unsavedSwap = false; UI.setSwapStatus('Admin เผยแพร่ตารางของคุณใหม่ (มีเวรเปลี่ยน) — โหลดตารางใหม่ให้แล้ว กรุณาแลกเวรอีกครั้ง', 'err'); return; }
-        }
-        if (json.ok) {
-            // เวลาที่ server เขียนจริง → เก็บเป็น baseAt ครั้งต่อไป (ไม่เก็บ = บันทึกครั้งที่สองจะโดน conflict ของตัวเอง)
-            const wrote = Date.parse(json.at || '') || Date.now();
-            const atRoot = App.data.swapAt || (App.data.swapAt = {});
-            const atYm = atRoot[ym] || (atRoot[ym] = {});
-            rows.forEach(r => { atYm[r.staffId] = wrote; });
-            this._unsavedSwap = false;
-            App.swapDirtyClear(ym);
-            SwapUI.justAdded = {};
-            UI.setSwapStatus(rows.length > 1 ? `บันทึกการแลกเวรของ ${rows.length} คนแล้ว ✓` : 'บันทึกการแลกเวรแล้ว ✓', 'ok');
-            return;
-        }
-        UI.setSwapStatus('บันทึกไม่สำเร็จ: ' + json.error + (json.code ? '' : ' — กดบันทึกอีกครั้ง'), 'err');
-    },
-    // admin เผยแพร่ซ้ำระหว่างที่ staff เปิดหน้าค้าง: ดึงล่าสุด · ตารางเผยแพร่ของคนนี้ไม่เปลี่ยน → การแลกที่ทำไว้ยังใช้ได้ วางกลับให้ ('same')
-    // เปลี่ยน → โหลดตารางใหม่ทิ้งการแลกเดิม ('changed') · ดึงไม่ได้ → '' (แสดงข้อความ server ตามเดิม)
-    async _rebaseSwap(staffId, ym, cells) {
-        let data;
-        try { data = await this.fetchPublished(); } catch (e) { return ''; }
-        if (!data) return '';
-        const pubOf = d => JSON.stringify(((d.publishedSchedules || {})[ym] || {})[staffId] || {});
-        const same = pubOf(App.data) === pubOf(data);
-        App.loadFrom(data);
-        if (same) { (App.data.staffBoard[ym] || (App.data.staffBoard[ym] = {}))[staffId] = cells; App.save(); }
-        UI.render();
-        return same ? 'same' : 'changed';
-    },
+    // ขั้นกู้เมื่อบันทึกไม่ผ่าน (ยิงซ้ำ/วางงานกลับ/รวมงาน) อยู่ใน js/sync-swap.js
+    pushSwap() { return this.validUrl() ? SwapSync.push() : undefined; },
 
     // ---- refresh: pull the latest published state into App.data ----
     setRefreshStatus(msg, kind) {

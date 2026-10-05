@@ -27,10 +27,12 @@ const App = {
         publishedSchedules: {}, // { 'YYYY-MM': snapshot } — admin's released schedule (frozen at publish, ignores staff swaps) for month-to-month rotation
         swapLog: {},            // { 'YYYY-MM': [{ at, by, items:[{ sid, chg:[{d, b:[ids], a:[ids]}] }] }] } — 1 รายการ = 1 การบันทึก (backend diff จากแถว SWAPS ให้ — ไม่เก็บในชีต)
         swapAt: {},             // { 'YYYY-MM': { staffId: ms } } — เวลาแถวแลกล่าสุดของแต่ละคน → ส่งกลับเป็น baseAt กันบันทึกทับกัน
+        swapBase: {},           // { 'YYYY-MM': { staffId: cells } } — ตารางก่อนแก้ครั้งแรก (ใช้รวมงานเมื่อชนกับคนอื่น · ไม่ส่งขึ้นชีต)
         swapDirty: {},          // { 'YYYY-MM': { staffId: 1 } } — คนที่เวรถูกแก้ในเครื่องแต่ยังไม่ได้บันทึก (อยู่ใน data → รีเฟรอสหน้าก็ไม่หาย · ไม่อยู่ใน SECTION_FIELDS จึงไม่ถูกส่งขึ้นชีต)
         locks: {},              // { 'YYYY-MM': { staffId: [dayNumbers] } } — cells set manually by admin → preserved (not re-randomized), shared across drafts
         activeDraft: {},        // { posId: 1|2|3 } — draft ร่างสุ่มที่แต่ละตำแหน่งเลือกดู/แก้ (วันลา+pin ใช้ร่วมทุกร่าง)
         publishedPos: {},       // { posId: 'timestamp' } — เผยแพร่แยกต่อกลุ่ม/ตำแหน่ง (เจ้าหน้าที่เห็นเฉพาะกลุ่มที่เผยแพร่)
+        publishedDraft: {},     // { 'YYYY-MM': { posId: 1|2|3 } } — เผยแพร่มาจากร่างไหน (เดือนก่อนหน้านี้ไม่มี → ไม่แสดง)
         boMarkers: [],          // [{ id, text, color, label, kind, hours }] — เครื่องหมายเวร back office (ชุดแยกจากเวรหลัก · ผู้ใช้กำหนดเอง)
         backoffice: {},         // { 'YYYY-MM': { staffId: { day: [boMarkerIds] } } } — เวรเบิก back office (บุคลากรลงเอง ไม่เกี่ยวการสุ่ม)
         reportRates: {},        // { posId: { normal|smc|support|oncall: { weekday, holiday } } } — ราคาเริ่มต้นต่อประเภทเวร (ใช้เมื่อไม่ได้ตั้งรายตัว)
@@ -534,6 +536,10 @@ const App = {
     // activeDraft = { posId: n } — แต่ละตำแหน่งเลือกร่างของตัวเองอิสระ · เซลล์ของ staff อ่านจาก store ตามร่างของ "ตำแหน่ง" ตัวเอง
     draftMap() { const a = this.data.activeDraft; return (a && typeof a === 'object') ? a : {}; },
     activeDraftNum(posId) { return this.draftMap()[posId] || 1; },
+    // ร่างที่ถูกเผยแพร่ของเดือนนี้ — 0 = ไม่รู้ (เผยแพร่ก่อนมีการเก็บข้อมูลนี้)
+    publishedDraftNum(posId) {
+        return ((this.data.publishedDraft || {})[this.currentKey()] || {})[posId] || 0;
+    },
     anyDraftActive() { return Object.values(this.draftMap()).some(n => n > 1); },
     draftKeyFor(ymKey, posId) { const n = this.activeDraftNum(posId); return n === 1 ? ymKey : ymKey + '::d' + n; },
     setActiveDraft(posId, n) {
@@ -630,6 +636,8 @@ const App = {
         const ymKey = this.currentKey();
         const mm = this.data.publishedPos[ymKey] || (this.data.publishedPos[ymKey] = {});
         mm[posId] = new Date().toISOString();   // ISO → ใช้เทียบกับเวลาที่ staff แลกเวร (กันเวรแลกเก่าทับตารางที่เผยแพร่ใหม่)
+        if (!this.data.publishedDraft) this.data.publishedDraft = {};
+        (this.data.publishedDraft[ymKey] || (this.data.publishedDraft[ymKey] = {}))[posId] = this.activeDraftNum(posId);
         this.data.published = true;   // legacy month-level flag (any group published → login shows released)
         this.data.publishedAt = new Date().toLocaleString('th-TH');
     },
@@ -648,6 +656,8 @@ const App = {
             delete mm[posId];
         }
         if (!Object.keys(mm).length) delete this.data.publishedPos[ymKey];
+        const dm = this.data.publishedDraft && this.data.publishedDraft[ymKey];
+        if (dm) { delete dm[posId]; if (!Object.keys(dm).length) delete this.data.publishedDraft[ymKey]; }
         this.data.published = Object.values(this.data.publishedPos).some(m => m && Object.keys(m).length > 0);
     },
 
@@ -747,12 +757,22 @@ const App = {
         if (this.viewPublished) return;   // โหมดดูต้นฉบับ = ห้ามเขียนทุกกรณี
         const root = this.isStaff() ? this.staffBoardRoot() : this.data.schedules;
         const store = this.isStaff() ? ymKey : this.staffDraftKey(ymKey, staffId);
+        if (this.isStaff()) this.swapBaseKeep(ymKey, staffId);   // ต้องเก็บ "ก่อน" ทับ — ไม่งั้นรวมงานตอนชนกันไม่ได้
         if (!root[store]) root[store] = {};
         const m = root[store];
         if (!m[staffId]) m[staffId] = {};
         if (ids && ids.length) m[staffId][day] = ids.slice(0, this.MAX_CELL);
         else delete m[staffId][day];
         if (this.isStaff()) this.swapDirtyAdd(ymKey, staffId);   // ส่งขึ้นชีตเฉพาะคนที่เวรเปลี่ยนจริง
+        this.save();
+    },
+
+    // วางตารางทั้งเดือนของคนหนึ่งลงตารางบุคลากร — ใช้ตอนวางงานกลับ/รวมงานหลังดึงข้อมูลใหม่
+    putSwapCells(ymKey, staffId, cells) {
+        this.swapBaseKeep(ymKey, staffId);
+        const root = this.staffBoardRoot();
+        (root[ymKey] || (root[ymKey] = {}))[staffId] = JSON.parse(JSON.stringify(cells || {}));
+        this.swapDirtyAdd(ymKey, staffId);
         this.save();
     },
 
@@ -763,6 +783,16 @@ const App = {
     },
     swapDirtyIds(ymKey) { return Object.keys((this.data.swapDirty || {})[ymKey] || {}); },
     swapDirtyClear(ymKey) { if (this.data.swapDirty) { delete this.data.swapDirty[ymKey]; this.save(); } },
+
+    // ---- ตารางก่อนแก้ (ต่อเดือน/ต่อคน) — เก็บครั้งเดียวก่อนการแก้ครั้งแรก ----
+    swapBaseKeep(ymKey, staffId) {
+        const r = this.data.swapBase || (this.data.swapBase = {});
+        const ym = r[ymKey] || (r[ymKey] = {});
+        if (ym[staffId]) return;
+        ym[staffId] = JSON.parse(JSON.stringify((this.staffBoardRoot()[ymKey] || {})[staffId] || {}));
+    },
+    swapBaseOf(ymKey, staffId) { return ((this.data.swapBase || {})[ymKey] || {})[staffId] || null; },
+    swapBaseClear(ymKey) { if (this.data.swapBase) { delete this.data.swapBase[ymKey]; this.save(); } },
 
     // ---- manual locks: cells the admin picked by hand are pinned so สุ่ม keeps them ----
     lockCell(ymKey, staffId, day) {
@@ -1076,7 +1106,7 @@ const App = {
 
     // ---- แยกหมวดเก็บ backend + บันทึกเฉพาะส่วนที่แก้ (ลด token) — SECTION_FIELDS ต้องตรงกับ apps-script ----
     SECTION_FIELDS: {
-        meta: ['year', 'month', 'published', 'publishedAt', 'publishedPos', 'splitFlip', 'activeDraft', 'adminPass', 'reportPass', 'unit', 'sheetUrl', 'autoSync'],
+        meta: ['year', 'month', 'published', 'publishedAt', 'publishedPos', 'publishedDraft', 'splitFlip', 'activeDraft', 'adminPass', 'reportPass', 'unit', 'sheetUrl', 'autoSync'],
         settings: ['markers', 'positions', 'workplaces', 'splits', 'boMarkers', 'customHolidays'],
         schedules: ['schedules'],
         pubsched: ['publishedSchedules'],
@@ -1126,6 +1156,7 @@ const App = {
         });
         this.data.swapOverlay = null;
         this.data.swapDirty = {};   // ตารางสร้างใหม่จากชีต = งานที่ยังไม่ได้บันทึกหายไปด้วย — ค้างรายการไว้จะส่งของเก่าทับของใหม่
+        this.data.swapBase = {};
     },
 
     _postLoad() {

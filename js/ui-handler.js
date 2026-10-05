@@ -291,16 +291,15 @@ const UI = {
     },
 
     // บรรทัดสถานะใต้ชื่อกลุ่ม — บอกตรง ๆ ว่าเจ้าหน้าที่เห็นตารางนี้แล้วหรือยัง
+    // ป้ายสถานะสั้นเหมือนกันทุกบทบาท — วันที่สั้น เวลาเต็มอยู่ใน tooltip (ยาวกว่านี้จะตกไปอีกบรรทัดบนมือถือ)
     posStatus(pos) {
-        const when = this.fmtTime(((App.data.publishedPos && App.data.publishedPos[App.currentKey()]) || {})[pos.id]);
-        // คำอธิบายท้ายป้ายเขียนถึงแอดมิน — เจ้าหน้าที่เห็นแค่ป้ายสถานะก็พอ
+        const at = ((App.data.publishedPos && App.data.publishedPos[App.currentKey()]) || {})[pos.id];
         if (App.posPublished(pos.id)) {
-            // เจ้าหน้าที่: ป้ายสั้น เหลือแค่วันที่ (เวลาเต็มอยู่ใน title) — จะได้อยู่แถวเดียวกับชื่อกลุ่มได้
-            if (App.isStaff()) {
-                const day = this.fmtDay(((App.data.publishedPos && App.data.publishedPos[App.currentKey()]) || {})[pos.id]);
-                return `<span class="pos-state ok" title="เผยแพร่เมื่อ ${when}">${this.ic('check')} เผยแพร่${day ? ' ' + day : ''}</span>`;
-            }
-            return `<span class="pos-state ok" title="เจ้าหน้าที่เห็นตารางนี้และแลกเวรได้">${this.ic('check')} เผยแพร่แล้ว${when ? ' · ' + when : ''}</span>`;
+            const day = this.fmtDay(at), when = this.fmtTime(at);
+            const dn = App.isStaff() ? 0 : App.publishedDraftNum(pos.id);
+            const note = App.isStaff() ? ''
+                : (dn ? ` · จากร่าง ${dn}` : '') + ' · เจ้าหน้าที่เห็นตารางนี้และแลกเวรได้';
+            return `<span class="pos-state ok" title="เผยแพร่เมื่อ ${this.esc(when)}${note}">${this.ic('check')} เผยแพร่${day ? ' ' + day : ''}</span>`;
         }
         return `<span class="pos-state draft" title="${App.isStaff() ? 'ยังแลกเวรไม่ได้' : 'ยังไม่เผยแพร่ — เจ้าหน้าที่ยังไม่เห็นตารางนี้'}">● ฉบับร่าง</span>`;
     },
@@ -320,14 +319,17 @@ const UI = {
             <div class="pos-inner">
                 <div class="pos-head">
                     <h2>${this.esc(pos.name)} <span class="pos-sub">${this.monthTitle()}</span></h2>
+                    <span class="pos-status pos-status-top no-print">${this.posStatus(pos)}</span>
                     <div class="pos-actions no-print">
-                        <span class="pos-status pos-status-top no-print">${this.posStatus(pos)}</span>
                         ${App.isStaff() ? `<button class="pos-orig${orig ? ' active' : ''}" data-pos="${pos.id}" type="button"
                             title="สลับดูตารางที่เผยแพร่ ก่อนมีการแลกเวร"><span class="btn-ic">${this.ic('eye')}</span> ตารางต้นฉบับ</button>
                         <button class="pos-hist menu-btn" data-pos="${pos.id}" type="button" title="ประวัติการแลกเวรเดือนนี้"><span class="btn-ic">${this.ic('clock')}</span> ประวัติการแลกเวร</button>
                         <button class="pos-print menu-btn" data-pos="${pos.id}" type="button" title="พิมพ์ตารางนี้"><span class="btn-ic">${this.ic('print')}</span> พิมพ์ตาราง</button>` : ''}
                         <div class="draft-tabs admin-only" title="สุ่มเปรียบเทียบ 3 ร่างของตำแหน่งนี้ (วันลา+เวรที่ปักหมุด ใช้ร่วมทุกร่าง)">
-                            ${[1, 2, 3].map(n => `<button class="draft-tab${App.activeDraftNum(pos.id) === n ? ' active' : ''}" data-pos="${pos.id}" data-draft="${n}" type="button">ร่าง ${n}</button>`).join('')}
+                            ${[1, 2, 3].map(n => {
+            const isPub = App.publishedDraftNum(pos.id) === n;
+            return `<button class="draft-tab${App.activeDraftNum(pos.id) === n ? ' active' : ''}${isPub ? ' is-pub' : ''}" data-pos="${pos.id}" data-draft="${n}" type="button"${isPub ? ' title="ร่างนี้คือตารางที่เผยแพร่อยู่"' : ''}>ร่าง ${n}</button>`;
+        }).join('')}
                         </div>
                         <button class="pos-random btn-primary admin-only" data-pos="${pos.id}" type="button">${this.ic('random')} สุ่มเวร</button>
                         <button class="pos-save btn-secondary admin-only" data-pos="${pos.id}" type="button" title="บันทึกงานขึ้น Google Sheet (ไม่เผยแพร่ให้เจ้าหน้าที่)">${this.ic('save')} บันทึก</button>
@@ -336,7 +338,6 @@ const UI = {
                             <button class="menu-btn pos-menu-btn" type="button" title="เพิ่มเติม">⋯</button>
                             <div class="menu-pop" hidden>
                                 <button class="menu-item pos-print" data-pos="${pos.id}" type="button">${this.ic('print')} พิมพ์ตารางนี้</button>
-                                <button class="menu-item pos-hist" data-pos="${pos.id}" type="button">${this.ic('clock')} ประวัติการแลกเวร</button>
                                 ${App.isAdmin() ? `${App.posPublished(pos.id) ? `<button class="menu-item pos-unpublish" data-pos="${pos.id}" type="button">${this.ic('undo')} ยกเลิกเผยแพร่ (เจ้าหน้าที่จะไม่เห็น)</button>` : ''}
                                 <button class="menu-item danger pos-clear" data-pos="${pos.id}" type="button">${this.ic('trash')} ล้างเวรทั้งกลุ่มนี้</button>` : ''}
                             </div>

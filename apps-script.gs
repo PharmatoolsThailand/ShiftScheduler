@@ -8,7 +8,7 @@
 // หมวดข้อมูล (เก็บใน DATA คนละแถว key→value) · field ไหนอยู่หมวดไหน — ต้องตรงกับฝั่ง client (state-manager)
 var SECTIONS = ['meta', 'settings', 'schedules', 'pubsched', 'leaves', 'locks', 'backoffice', 'report'];
 var SECTION_FIELDS = {
-  meta: ['year', 'month', 'published', 'publishedAt', 'publishedPos', 'splitFlip', 'activeDraft', 'adminPass', 'reportPass', 'unit', 'sheetUrl', 'autoSync'],
+  meta: ['year', 'month', 'published', 'publishedAt', 'publishedPos', 'publishedDraft', 'splitFlip', 'activeDraft', 'adminPass', 'reportPass', 'unit', 'sheetUrl', 'autoSync'],
   settings: ['markers', 'positions', 'workplaces', 'splits', 'boMarkers', 'customHolidays'],
   schedules: ['schedules'],
   pubsched: ['publishedSchedules'],
@@ -96,27 +96,41 @@ function doPost(e) {
       var curPos = (readSectionFast_(ss, 'meta').publishedPos || {})[swYm] || {};
       var posMap = staffPosMapFast_(ss);
       var sh = swapsSheet_(ss);
-      var swVals = sh.getDataRange().getValues();        // อ่านชีตรอบเดียวพอ — อยู่ใน lock อ่านซ้ำคือเสี่ยงค้าง
-      var latest = swapLatestAt_(swVals, swYm);          // เวลาแถวล่าสุดของแต่ละคน — กันแก้ทับกัน
-      var by = body.byName || '', at = new Date().toISOString(), add = [];
+      var swLast = sh.getLastRow();
+      // อ่านแค่คอลัมน์ ym/staffId/at — คอลัมน์ cells เป็น JSON ก้อนใหญ่ ดึงมาทั้งชีตทำให้บันทึกช้าลงเรื่อย ๆ ตามประวัติ
+      var swKey = swLast > 1 ? sh.getRange(2, 1, swLast - 1, 2).getValues() : [];
+      var swAt = swLast > 1 ? sh.getRange(2, 5, swLast - 1, 1).getValues() : [];
+      var latest = swapLatestAt_(swKey, swAt, swYm);      // แถวล่าสุดของแต่ละคน { at, row } — กันแก้ทับกัน
+      var by = body.byName || '', at = new Date().toISOString(), add = [], seenAt = 0;
       for (var ri = 0; ri < rows.length; ri++) {
         var sid = String(rows[ri].staffId || ''); if (!sid) continue;
         // รับเฉพาะการแลกบนตารางที่เผยแพร่ "รอบล่าสุด" — เครื่องที่เปิดค้างส่งตารางเก่ามาทับไม่ได้
         var curPub = String(curPos[posMap[sid] || ''] || '');
         if (!curPub) return json_({ ok: false, code: 'unpublished', error: 'กลุ่มนี้ยังไม่เผยแพร่ตารางเดือนนี้ — บันทึกการแลกไม่ได้' });
-        if (body.pubAt !== curPub) return json_({ ok: false, code: 'stale', error: 'Admin เผยแพร่ตารางใหม่แล้ว — กด ⟳ ดึงล่าสุด แล้วแลกเวรใหม่ (ถ้ายังขึ้นอีกให้รีเฟรอสหน้าเว็บ)' });
+        // แลกข้ามกลุ่ม (เวรแชร์ บ+/smc) → แต่ละแถวเทียบกับรอบเผยแพร่ของกลุ่มตัวเอง · เว็บรุ่นก่อนส่งมาค่าเดียว
+        var rowPub = (rows[ri].pubAt === undefined || rows[ri].pubAt === null) ? body.pubAt : String(rows[ri].pubAt);
+        if (rowPub !== curPub) return json_({ ok: false, code: 'stale', error: 'Admin เผยแพร่ตารางใหม่แล้ว — กด ⟳ ดึงล่าสุด แล้วแลกเวรใหม่ (ถ้ายังขึ้นอีกให้รีเฟรอสหน้าเว็บ)' });
         // มีคนแก้เวรคนนี้หลังจากที่เครื่องนี้ดึงข้อมูลไป → ห้ามทับ (2 คนแก้คนเดียวกันพร้อมกัน)
         var baseAt = Number(rows[ri].baseAt || 0);
-        if (latest[sid] && latest[sid] > baseAt + 1000)
+        var cells = rows[ri].cells || {};
+        if (latest[sid] && latest[sid].at > baseAt + 1000) {
+          // คำตอบหายกลางทางแล้วเว็บยิงซ้ำ: แถวล่าสุดเนื้อหาตรงกับที่ส่งมา = บันทึกสำเร็จไปแล้ว ไม่ใช่การชนกัน
+          if (cellsKey_(sh.getRange(latest[sid].row, 3).getValue()) === cellsKey_(cells)) {
+            if (latest[sid].at > seenAt) seenAt = latest[sid].at;
+            continue;
+          }
           return json_({ ok: false, code: 'conflict', error: 'มีคนอื่นแลกเวรของ "' + String(rows[ri].name || 'คนนี้') + '" ไปก่อนหน้า — กด ⟳ ดึงล่าสุด แล้วแลกอีกครั้ง' });
-        add.push([swYm, sid, JSON.stringify(rows[ri].cells || {}), by, at, JSON.stringify(curPub)]);
+        }
+        add.push([swYm, sid, JSON.stringify(cells), by, at, JSON.stringify(curPub)]);
       }
       // เขียนครั้งเดียวทุกคน = atomic (แลกค้างครึ่งไม่ได้) · ต่อท้ายเร็วกว่าเดิมที่หาแถว+ทับ+ลบแถวซ้ำ
-      if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, 6).setValues(add);
-      bumpVer_();
-      cacheDrop_();
+      if (add.length) {
+        sh.getRange(swLast + 1, 1, add.length, 6).setValues(add);
+        bumpVer_();
+        cacheDrop_();   // ยิงซ้ำที่ไม่ได้เขียนอะไร = ไม่ต้องทิ้งแคช (ทุกเครื่องยังดึงข้อมูลได้เร็วเหมือนเดิม)
+      }
       // ส่ง at กลับ — บันทึกสองครั้งติดกันโดยไม่กด ⟳ ต้องไม่ติด conflict กับแถวของตัวเอง
-      return json_({ ok: true, at: at });
+      return json_({ ok: true, at: add.length ? at : new Date(seenAt || Date.now()).toISOString() });
     }
     return json_({ ok: false, error: 'unknown action' });
   } catch (err) {
@@ -413,15 +427,29 @@ function diffCells_(a, b) {
   });
   return out;
 }
-// เวลาแถวล่าสุดของแต่ละคนในเดือนนั้น (รับค่าที่อ่านมาแล้ว — อยู่ใน lock ห้ามอ่านซ้ำ)
-function swapLatestAt_(vals, ym) {
+// แถวล่าสุดของแต่ละคนในเดือนนั้น → { sid: { at, row } } (รับค่าที่อ่านมาแล้ว — อยู่ใน lock ห้ามอ่านซ้ำ)
+// key = คอลัมน์ 1-2 (ym, staffId) · ats = คอลัมน์ 5 (at) · ทั้งคู่เริ่มจากแถว 2 (ข้ามหัวตาราง)
+function swapLatestAt_(key, ats, ym) {
   var out = {};
-  for (var i = 1; i < vals.length; i++) {
-    if (normYm_(vals[i][0]) !== normYm_(ym)) continue;
-    var sid = String(vals[i][1]), at = new Date(vals[i][4]).getTime(); if (isNaN(at)) at = 0;
-    if (!out[sid] || at > out[sid]) out[sid] = at;
+  for (var i = 0; i < key.length; i++) {
+    if (normYm_(key[i][0]) !== normYm_(ym)) continue;
+    var sid = String(key[i][1]), at = new Date((ats[i] || [])[0]).getTime(); if (isNaN(at)) at = 0;
+    if (!out[sid] || at > out[sid].at) out[sid] = { at: at, row: i + 2 };
   }
   return out;
+}
+// เทียบตารางทั้งเดือนของคน 1 คนแบบไม่สนลำดับคีย์/ช่องว่าง — ใช้ดูว่าแถวล่าสุดคือสิ่งที่เพิ่งส่งมาซ้ำหรือไม่
+function cellsKey_(v) {
+  var o = v;
+  if (typeof v === 'string') { try { o = JSON.parse(v || '{}'); } catch (e) { o = {}; } }
+  if (!o || typeof o !== 'object') o = {};
+  var days = Object.keys(o).map(Number).filter(function (d) { return !isNaN(d); }).sort(function (a, b) { return a - b; });
+  var out = [];
+  for (var i = 0; i < days.length; i++) {
+    var arr = cellArr_(o[days[i]]);
+    if (arr.length) out.push(days[i] + ':' + arr.join('+'));
+  }
+  return out.join('|');
 }
 // ตัดประวัติเก่า: เดือนล่าสุด SWAP_KEEP_YM เดือนเก็บทุกแถว · เก่ากว่านั้นเหลือแถวสุดท้าย/คน (ตารางยังครบ เหลือแต่ประวัติหาย)
 // เรียกด้วยมือจาก cleanupNow เท่านั้น — ไม่เรียกตอนบันทึก เพราะ clearContents+setValues กลางคำสั่งบันทึกเสี่ยงของหายถ้า script หมดเวลากลางทาง

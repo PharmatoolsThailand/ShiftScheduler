@@ -9,6 +9,11 @@
     // staff ที่ login ค้างไว้ต้องได้ตาราง/เวลาเผยแพร่ล่าสุดทุกครั้งที่เปิดหน้า ไม่งั้นแลกเวรโดน server ปฏิเสธว่าเป็นตารางรอบเก่า
     if (App.isStaff() && Auth.validUrl()) Auth.refresh();
 
+    // ปิดหน้า/รีเฟรชทิ้งการแลกที่ยังไม่บันทึก → เตือนก่อน (ดึงข้อมูลใหม่จะสร้างตารางจากชีต งานในเครื่องหาย)
+    window.addEventListener('beforeunload', e => {
+        if (App.isStaff() && Auth._unsavedSwap) { e.preventDefault(); e.returnValue = ''; }
+    });
+
     // no auto-sync: local edits save to this browser only — admin pushes to the Sheet manually (💾 บันทึก / 🌐 เผยแพร่ per group)
 
     // --- Auth / role controls ---
