@@ -39,13 +39,6 @@ const Schedule = {
         return this.isWeekend(beYear, month, day) || !!Holidays.get(beYear, month, day);
     },
 
-    isToday(beYear, month, day) {
-        const now = new Date();
-        return this.gregYear(beYear) === now.getFullYear()
-            && month === now.getMonth() + 1
-            && day === now.getDate();
-    },
-
     // markers of one position, ordered by colour (palette / summary columns)
     markersForPos(posId) {
         return App.data.markers
@@ -140,9 +133,6 @@ const Schedule = {
             if (who.length >= 2) out.push({ m, who, cross: share && who.some(w => w.pos !== who[0].pos) });
         });
         return out;
-    },
-    dupMarkersOnDay(posId, day) {
-        return new Set(this.dupDetail(posId, day).map(d => d.m.id));
     },
 
     // total work-shifts (of one position) on a given day — counts each shift (เช้า+บ่าย = 2), x ไม่นับ

@@ -5,7 +5,7 @@ const ReportPage = {
         App.loadSession();
         App.load();
         Auth.initUrl();
-        if (App.isStaff()) App.logout();   // session ของหน้าแลกเวรใช้กับหน้านี้ไม่ได้
+        if (App.session.role && !App.isReport()) App.logout();   // หน้านี้ส่งเฉพาะค่าของสรุปเวร (SyncMark.reportDiff) ต้องใช้ role report เท่านั้น
         UI.render = () => ReportUI.render();   // หน้านี้ไม่มี DOM ของตารางเวร/บุคลากร
         Settings.initMenus();
         this.fillMonths();
@@ -14,11 +14,25 @@ const ReportPage = {
         Auth.loadGatePreview = () => this.loadGate();   // หน้านี้ไม่มีรายชื่อให้เลือก — ดึงข้อมูลแบบของหน้านี้แทน
         Auth.applyRole();
         Auth.showLastFetch();
+        App.onChange = () => { clearTimeout(this._t); this._t = setTimeout(() => this.showDirty(), 200); };
         if (App.session.role) {
             ReportUI.render();
-            if (Auth.validUrl()) Auth.refresh();   // เปิดหน้ามา = เอาตารางที่เผยแพร่ล่าสุดเสมอ
+            // เปิดหน้ามา = เอาตารางล่าสุด ยกเว้นมีงานที่ยังไม่กดบันทึก (ดึงมาจะทับหายเงียบ ๆ)
+            if (Auth.validUrl() && !this.showDirty()) Auth.refresh({ auto: true });
         }
         this.hint();
+    },
+
+    showDirty() {
+        if (!App.isReport()) return false;
+        const ch = SyncMark.changes(), el = UI.el('publishStatus');
+        const d = ch && SyncMark.reportDiff();
+        const dirty = !!d && (Object.keys(d.sections).length > 0 || !!d.fields);
+        if (dirty && el && !el.classList.contains('busy')) {
+            el.textContent = '● ยังไม่บันทึก — กดบันทึกเพื่อส่งขึ้นชีต';
+            el.className = 'publish-status warn';
+        } else if (!dirty && el && el.classList.contains('warn')) Auth.renderPublishStatus();
+        return dirty;
     },
 
     fillMonths() {
@@ -46,9 +60,9 @@ const ReportPage = {
         const msg = UI.el('loginMsg');
         msg.textContent = 'กำลังเชื่อมต่อ...';
         try {
-            const data = await Auth.fetchPublished();
+            const data = await Auth.fetchGate();
             if (data) Auth._preview = data;
-            msg.textContent = data ? '' : 'ยังไม่มีข้อมูลบน Google Sheet — ให้ Admin บันทึก/เผยแพร่ก่อน';
+            msg.textContent = data ? '' : 'ดึงข้อมูลไม่สำเร็จ — ฝั่ง Google ขัดข้อง ลองรีเฟรชหน้าอีกครั้ง';
         } catch (e) {
             msg.textContent = 'เชื่อมต่อไม่สำเร็จ: ' + e.message;
         }
@@ -56,16 +70,25 @@ const ReportPage = {
     },
     hint() {
         const el = UI.el('reportHint');
-        el.textContent = Auth.storedReportPass() ? '' : '⚠ ยังไม่ได้ตั้งรหัสหน้าสรุปเวร — พิมพ์รหัสที่ต้องการแล้วกดเข้าสู่ระบบเพื่อตั้งครั้งแรก';
+        el.textContent = (Auth.storedReportPass() || !Auth.canFirstSetup()) ? '' : '⚠ ยังไม่ได้ตั้งรหัสหน้าสรุปเวร — พิมพ์รหัสที่ต้องการแล้วกดเข้าสู่ระบบเพื่อตั้งครั้งแรก';
     },
 
-    login() {
+    async login() {
         const inp = UI.el('reportPassInput'), msg = UI.el('loginMsg');
         const v = inp.value.trim();
         if (!v) { msg.textContent = 'ใส่รหัสก่อน'; return; }
         const stored = Auth.storedReportPass();
         if (stored && !App.checkReportPass(v, stored)) { msg.textContent = 'รหัสไม่ถูกต้อง'; return; }
-        if (!stored && !confirm('ยังไม่มีรหัสหน้าสรุปเวร\nใช้รหัสที่พิมพ์เป็นรหัสของหน้านี้เลยไหม?')) return;
+        if (!stored && !Auth.canFirstSetup()) {
+            msg.textContent = Auth.gateWaitMsg();
+            if (Auth.gateState === 'failed') this.loadGate();
+            return;
+        }
+        if (!stored && !await Dialog.confirm({
+            title: 'ยังไม่มีรหัสหน้าสรุปเวร',
+            html: '<p class="pa-what">ใช้รหัสที่พิมพ์เป็นรหัสของหน้านี้เลยไหม? เครื่องอื่นจะต้องใช้รหัสนี้ด้วย</p>',
+            ok: 'ตั้งเป็นรหัสนี้'
+        })) return;
 
         App.setSession('report', null);
         if (Auth._preview) App.loadFrom(Auth._preview);
@@ -77,12 +100,13 @@ const ReportPage = {
         if (!stored) Auth.pushSave();   // เก็บรหัสที่พึ่งตั้งขึ้น Sheet ให้เครื่องอื่นใช้ได้
     },
 
-    changePass() {
-        const v = (prompt('รหัสใหม่ของหน้าสรุปเวร (เว้นว่าง = ยกเลิก)') || '').trim();
+    async changePass() {
+        const r = await Dialog.prompt({ title: 'เปลี่ยนรหัสหน้าสรุปเวร', fields: [{ label: 'รหัสใหม่', type: 'password' }], ok: 'เปลี่ยนรหัส' });
+        const v = r ? r[0].trim() : '';
         if (!v) return;
         App.setReportPass(v);
         Auth.pushSave();
-        alert('เปลี่ยนรหัสแล้ว — เครื่องอื่นต้องกด ⟳ ดึงล่าสุด ถึงจะใช้รหัสใหม่');
+        Dialog.notice('เปลี่ยนรหัสแล้ว', 'เครื่องอื่นต้องกด "ดึงล่าสุด" ถึงจะใช้รหัสใหม่');
     },
 
     bind() {

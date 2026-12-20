@@ -1,16 +1,16 @@
-// แท็บ 📊 สรุปเวร — แถบตั้งค่า (ยุบได้) + พรีวิวกระดาษ A4 แนวนอนแบบเรียลไทม์ + export Excel 5 แผ่น
+// แท็บ สรุปเวร — แถบตั้งค่า (ยุบได้) + พรีวิวกระดาษ A4 แนวนอนแบบเรียลไทม์ + export Excel 5 แผ่น
 const ReportUI = {
     groupKey: null,
     SET_KEY: 'ss_repSetOpen',
-    view: 'report',            // 'report' = กระดาษสรุปเวร · 'staff' = หน้าตั้งค่าบุคลากร
+    view: 'report',            // 'report' = กระดาษสรุปเวร · 'staff' = ตั้งค่าบุคลากร · 'bo' = ตั้งค่า Back Office
     setOpen() { try { return localStorage.getItem(this.SET_KEY) === '1'; } catch (e) { return false; } },
     toggleSet() {
         const open = !this.setOpen();
         try { localStorage.setItem(this.SET_KEY, open ? '1' : '0'); } catch (e) { /* ไม่มี storage = ไม่จำ */ }
         this.render();
     },
-    showStaffPage(on) {
-        this.view = on ? 'staff' : 'report';
+    showPage(view) {
+        this.view = this.view === view ? 'report' : view;
         this.render();
     },
     // จัดแถวเป็นกลุ่มตามประเภทเวร · rate = คีย์ราคาที่ตั้งทั้งกลุ่มได้ (เช้ากับบ่ายราคาเดียวกันเสมอ จึงรวมกลุ่ม)
@@ -56,18 +56,22 @@ const ReportUI = {
         if (!wrap) return;
         const key = this.curGroup();
         if (!key) { wrap.innerHTML = '<div class="content-box empty-hint">ยังไม่มีกลุ่มงาน</div>'; return; }
-        const staffPage = this.view === 'staff';
+        const staffPage = this.view === 'staff', boPage = this.view === 'bo';
         const dailyTotal = (App.data.staff || []).filter(st => App.staffReportType(st.id) === 'daily').length;
         const groups = App.reportGroups();
         const tabs = groups.map(g =>
-            `<button class="pricegrp-tab${!staffPage && g.key === key ? ' active' : ''}" data-g="${g.key}" type="button">${UI.esc(g.name)}</button>`).join('')
+            `<button class="pricegrp-tab${this.view === 'report' && g.key === key ? ' active' : ''}" data-g="${g.key}" type="button">${UI.esc(g.name)}</button>`).join('')
             + `<button id="repTypeToggle" class="pricegrp-tab rstype-tab${staffPage ? ' active' : ''}" type="button"
-                title="ตั้งว่าใครเป็นเจ้าหน้าที่แบบปกติ / รายวัน">👥 ตั้งค่าบุคลากร${dailyTotal ? `<span class="rstype-badge">รายวัน ${dailyTotal}</span>` : ''}</button>`;
+                title="ตั้งว่าใครเป็นเจ้าหน้าที่แบบปกติ / รายวัน">ตั้งค่าบุคลากร${dailyTotal ? `<span class="rstype-badge">รายวัน ${dailyTotal}</span>` : ''}</button>`
+            + `<button id="repBoToggle" class="pricegrp-tab rstype-tab${boPage ? ' active' : ''}" type="button"
+                title="เครื่องหมาย ประเภท และชั่วโมงของเวร Back Office">ตั้งค่า Back Office</button>`;
+
+        if (boPage) { wrap.innerHTML = this.boPageHtml(tabs); return; }
 
         if (staffPage) {
             wrap.innerHTML = `<div class="content-box no-paper">
                 <div class="table-title">
-                    <h2>👥 ตั้งค่าบุคลากร <span class="pos-sub">ประเภทในสรุปเวร · ปกติ / รายวัน</span></h2>
+                    <h2>ตั้งค่าบุคลากร <span class="pos-sub">ประเภทในสรุปเวร · ปกติ / รายวัน</span></h2>
                     <span class="table-hint">ตั้งได้จากหน้านี้เลย ไม่กระทบตารางเวรหรือข้อมูลบุคลากร · ใครเป็น <b>รายวัน</b> จะถูกแยกไปอีกกลุ่มหนึ่ง
                         มีกระดาษ 5 แผ่นของตัวเอง ตั้งราคาแยกได้ (ครั้งแรกที่แยก ระบบคัดลอกราคาเดิมมาให้ก่อน) · กลุ่มงานไหนไม่มีคนรายวันเลย ก็ไม่แตกกลุ่มเพิ่ม</span>
                 </div>
@@ -84,10 +88,10 @@ const ReportUI = {
 
         wrap.innerHTML = `<div class="content-box no-paper">
             <div class="table-title">
-                <h2>📊 สรุปเวร <span class="pos-sub">${UI.esc(model.posName)} · ${model.monthName} ${model.year}</span></h2>
+                <h2>สรุปเวร <span class="pos-sub">${UI.esc(model.posName)} · ${model.monthName} ${model.year}</span></h2>
                 <span class="table-hint">${model.published
                 ? 'ยึดตารางที่เผยแพร่ + การแลกเวรของเจ้าหน้าที่เท่านั้น · กระดาษด้านล่างคือหน้าตาจริงตอนพิมพ์ A4 แนวนอน (แก้หัวกระดาษ/เพิ่มกล่องข้อความได้เลย)'
-                : '⚠ เดือนนี้ยังไม่ได้เผยแพร่ตารางของกลุ่มนี้ — สรุปเวรจะขึ้นหลังกด 🌐 เผยแพร่ ในแท็บตารางเวร'}</span>
+                : '⚠ เดือนนี้ยังไม่ได้เผยแพร่ตารางของกลุ่มนี้ — สรุปเวรจะขึ้นหลังกด เผยแพร่ ในแท็บตารางเวร'}</span>
             </div>
             <div class="pricegrp-tabs">${tabs}</div>
             <div class="rep-toolbar">
@@ -96,17 +100,17 @@ const ReportUI = {
                 <span class="rep-sum">${this.sumLine(model)}</span>
                 <span class="rep-space"></span>
                 <label class="report-rate"><span>ซูม</span><select id="paperZoom" class="rm-sheet">${zoomOpts}</select></label>
-                <button id="paperPrintBtn" class="btn-secondary" type="button"${model.published ? '' : ' disabled'}>🖨️ พิมพ์กระดาษ</button>
+                <button id="paperPrintBtn" class="btn-secondary" type="button"${model.published ? '' : ' disabled'}>พิมพ์กระดาษ</button>
                 <button id="reportExportBtn" class="btn-primary" type="button"${model.published ? '' : ' disabled'}>⬇ Excel กลุ่มนี้</button>
                 <button id="reportExportAllBtn" class="btn-secondary" type="button"
                     title="รวมทุกกลุ่มไว้ในไฟล์เดียว (${groups.length} กลุ่ม × 5 แผ่น = ${groups.length * 5} แผ่น)">⬇ Excel ทุกกลุ่ม</button>
                 <span id="reportStatus" class="publish-status"></span>
             </div>
             <button id="repSetToggle" class="rep-toggle${open ? ' open' : ''}" type="button" aria-expanded="${open}">
-                <span class="rep-caret">▸</span> ⚙️ ตั้งค่าเครื่องหมาย · ราคา · ลงกระดาษแผ่นไหน
+                <span class="rep-caret">▸</span> ตั้งค่าเครื่องหมาย · ราคา · ลงกระดาษแผ่นไหน
                 <small>${open ? 'กดเพื่อซ่อน' : 'กดเพื่อเปิดตั้งค่า'}</small></button>
             <div id="repSetBody" class="rep-setbody"${open ? '' : ' hidden'}>
-                <p class="table-hint rep-sethint">กำหนดรายเครื่องหมายได้เลยว่า <b>ลงกระดาษแผ่นไหน</b> · <b>ราคาวันธรรมดา/วันหยุดเท่าไร</b> · <b>พิมพ์เป็นสัญลักษณ์อะไร</b> ในแบบฟอร์ม — แต่ละกลุ่มงานตั้งของตัวเองแยกกัน<br>เครื่องหมายอยู่กลุ่มไหน ยึดตาม “ประเภท (สรุปเวร)” ในแท็บ ⚙️ ตั้งค่าเวร · ถ้าคนไหนมีหลายราคาในแผ่นเดียว ช่อง “อัตรา” จะเว้นว่าง (จำนวนเงินยังคิดครบ)</p>
+                <p class="table-hint rep-sethint">กำหนดรายเครื่องหมายได้เลยว่า <b>ลงกระดาษแผ่นไหน</b> · <b>ราคาวันธรรมดา/วันหยุดเท่าไร</b> · <b>พิมพ์เป็นสัญลักษณ์อะไร</b> ในแบบฟอร์ม — แต่ละกลุ่มงานตั้งของตัวเองแยกกัน<br>เครื่องหมายอยู่กลุ่มไหน ยึดตาม “ประเภท (สรุปเวร)” ในแท็บ ตั้งค่าเวร · ถ้าคนไหนมีหลายราคาในแผ่นเดียว ช่อง “อัตรา” จะเว้นว่าง (จำนวนเงินยังคิดครบ)</p>
                 <div class="table-scroll"><table class="price-table rate-table mark-table">${this.markTableHtml(key)}</table></div>
                 ${this.boHint()}
             </div>
@@ -114,7 +118,7 @@ const ReportUI = {
         ${model.published
                 ? `<div class="paper-box"><div id="paperArea">${ReportPaper.render(model)}</div></div>`
                 : `<div class="content-box empty-hint">⚠ ยังไม่ได้เผยแพร่ตารางเวรเดือน ${model.monthName} ${model.year} ของกลุ่ม ${UI.esc(model.posName)}<br>
-                    <span class="muted-note">สรุปเวรยึดตารางที่เผยแพร่แล้ว + การแลกเวรของเจ้าหน้าที่เท่านั้น — กลับไปที่แท็บ 🗓️ ตารางเวร แล้วกด 🌐 เผยแพร่ ก่อน</span></div>`}`;
+                    <span class="muted-note">สรุปเวรยึดตารางที่เผยแพร่แล้ว + การแลกเวรของเจ้าหน้าที่เท่านั้น — กลับไปที่แท็บ ตารางเวร แล้วกด เผยแพร่ ก่อน</span></div>`}`;
         ReportPaper.fit();
         ReportPaper.applyZoom();
     },
@@ -144,7 +148,7 @@ const ReportUI = {
         const mks = App.data.markers.filter(m => App.markerInPos(m, posId));
         const bos = (App.data.boMarkers || []).filter(m => App.boMarkerInPos(m, posId));
         const boHead = bos.length
-            ? '<tr class="rm-sec"><td colspan="6">🗂️ เวร Back Office <small>— เบิกเป็นชั่วโมง (แผ่น 4-5)</small></td></tr>'
+            ? '<tr class="rm-sec"><td colspan="6">เวร Back Office <small>— เบิกเป็นชั่วโมง (แผ่น 4-5)</small></td></tr>'
             : '';
         return head + this.groupRows(key, this.GROUPS, mks, false)
             + boHead + this.groupRows(key, this.BO_GROUPS, bos, true);
@@ -220,7 +224,7 @@ const ReportUI = {
     },
 
     boHint() {
-        const codes = 'จำนวน <b>ชั่วโมง</b> ที่เบิกได้ต่อครั้งของเวร Back Office ตั้งที่แท็บ ⚙️ ตั้งค่าเวร (ไม่ตั้ง = อ่านเลขท้ายโค้ด: “4” = 4 ชม. · “บสi3” = 3 ชม.)';
+        const codes = 'จำนวน <b>ชั่วโมง</b> ที่เบิกได้ต่อครั้งของเวร Back Office ตั้งที่แท็บ ตั้งค่า Back Office (ไม่ตั้ง = อ่านเลขท้ายโค้ด: “4” = 4 ชม. · “บสi3” = 3 ชม.)';
         if ((App.data.boMarkers || []).length) return `<p class="report-note muted-note">${codes}</p>`;
         return `<p class="report-note muted-note">ยังไม่มีเครื่องหมาย Back Office — แผ่น 4 (เวรสนับสนุน) และ 5 (on call) จะว่าง<br>${codes}
             <button id="reportSeedBoBtn" class="btn-secondary" type="button">⚡ สร้างชุดเริ่มต้น 16 ตัว</button></p>`;
@@ -260,22 +264,22 @@ const ReportUI = {
         const wrap = UI.el('reportContainer');
         if (!wrap) return;
         wrap.addEventListener('click', e => {
-            if (e.target.closest('#repTypeToggle')) { this.showStaffPage(this.view !== 'staff'); return; }
+            if (e.target.closest('#repTypeToggle')) { this.showPage('staff'); return; }
+            if (e.target.closest('#repBoToggle')) { this.showPage('bo'); return; }
             const tab = e.target.closest('.pricegrp-tab');
-            if (tab) { this.groupKey = tab.dataset.g; this.showStaffPage(false); return; }
+            if (tab) { this.groupKey = tab.dataset.g; this.view = 'report'; this.render(); return; }
             if (e.target.closest('#reportExportBtn')) { this.exportExcel(); return; }
             if (e.target.closest('#reportExportAllBtn')) { this.exportAll(); return; }
             if (e.target.closest('#repSetToggle')) { this.toggleSet(); return; }
             if (e.target.closest('#paperPrintBtn')) { ReportPaper.print(); return; }
             if (e.target.closest('#reportSeedBoBtn')) {
                 const n = App.seedBoPreset();
-                UI.renderBoMarkerSettings();
                 this.render();
-                alert(n ? `เพิ่มเครื่องหมาย Back Office ${n} ตัวแล้ว\nอย่าลืมกด 💾 บันทึกการตั้งค่า เพื่อซิงก์ขึ้น Google Sheet`
-                    : 'มีเครื่องหมายชุดนี้อยู่แล้ว');
+                Dialog.notice('เครื่องหมาย Back Office', n ? `เพิ่มแล้ว ${n} ตัว — อย่าลืมกดบันทึกเพื่อส่งขึ้นชีต` : 'มีเครื่องหมายชุดนี้อยู่แล้ว');
             }
         });
         ReportPaper.bind(wrap);
+        this.bindBo(wrap);
         wrap.addEventListener('change', e => {
             if (e.target.closest('#paperZoom')) { ReportPaper.setZoom(e.target.value); return; }
             const unit = e.target.closest('#reportUnit');

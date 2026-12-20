@@ -12,7 +12,7 @@
 <body>
     <header class="app-bar no-print">
         <div class="app-bar-row">
-            <div class="app-brand">📊 <b>สรุปเวร</b> <span>รพร.เดชอุดม</span></div>
+            <div class="app-brand"><b>สรุปเวร</b> <span>รพร.เดชอุดม</span></div>
 
             <div class="month-nav" title="เดือนที่สรุป">
                 <button id="prevMonthBtn" class="month-arrow" type="button" title="เดือนก่อนหน้า">◀</button>
@@ -25,14 +25,14 @@
                 <span id="publishStatus" class="publish-status"></span>
                 <span id="refreshStatus" class="refresh-status"></span>
                 <button id="saveSettingsBtn" class="btn-secondary" type="button"
-                    title="บันทึกราคา / สัญลักษณ์ / ข้อความบนกระดาษ ขึ้น Google Sheet">💾 บันทึกการตั้งค่าสรุปเวร</button>
+                    title="บันทึกราคา / สัญลักษณ์ / ข้อความบนกระดาษ / เครื่องหมาย Back Office ขึ้น Google Sheet">บันทึกการตั้งค่าสรุปเวร</button>
                 <button id="refreshBtn" class="btn-secondary" type="button" title="ดึงตารางเวรล่าสุดจาก Google Sheet"><span class="rfr-ic">⟳</span> ดึงล่าสุด</button>
                 <div class="menu-wrap">
                     <button id="appMenuBtn" class="menu-btn" type="button" title="เพิ่มเติม">⋯</button>
                     <div id="appMenu" class="menu-pop" hidden>
                         <div id="userWho" class="menu-user"></div>
-                        <button id="changePassBtn" class="menu-item" type="button">🔑 เปลี่ยนรหัสหน้าสรุปเวร</button>
-                        <button id="logoutBtn" class="menu-item" type="button">🚪 ออกจากระบบ</button>
+                        <button id="changePassBtn" class="menu-item" type="button">เปลี่ยนรหัสหน้าสรุปเวร</button>
+                        <button id="logoutBtn" class="menu-item" type="button">ออกจากระบบ</button>
                     </div>
                 </div>
             </div>
@@ -47,7 +47,7 @@
 
     <div id="loginGate" class="login-gate no-print" hidden>
         <div class="login-card">
-            <h2>📊 สรุปเวร โรงพยาบาลเดชอุดม</h2>
+            <h2>สรุปเวร โรงพยาบาลเดชอุดม</h2>
             <p class="login-sub">สำหรับเจ้าหน้าที่ที่ดูแลการสรุปเวร / เบิกเงิน</p>
             <div class="login-admin-box">
                 <input type="password" id="reportPassInput" placeholder="รหัสผ่านหน้าสรุปเวร" autocomplete="current-password">
@@ -71,19 +71,35 @@
 
     <script src="js/config.js"></script>
     <script src="js/state-manager.js"></script>
+    <script src="js/state-settings.js"></script>
+    <script src="js/state-random.js"></script>
+    <script src="js/state-report.js"></script>
+    <script src="js/state-schedule.js"></script>
+    <script src="js/state-staff.js"></script>
+    <script src="js/logic/sync-mark.js"></script>
     <script src="js/logic/holidays.js"></script>
     <script src="js/logic/schedule.js"></script>
     <script src="js/logic/baht-text.js"></script>
     <script src="js/logic/report-form.js"></script>
     <script src="js/logic/report-data.js"></script>
     <script src="js/ui-handler.js"></script>
+    <script src="js/ui-backoffice.js"></script>
+    <script src="js/ui-table.js"></script>
+    <script src="js/ui-cell.js"></script>
+    <script src="js/ui-editors.js"></script>
+    <script src="js/ui-modals.js"></script>
     <script src="js/ui-swap.js"></script>
     <script src="js/ui-settings.js"></script>
+    <script src="js/ui-dialog.js"></script>
+    <script src="js/undo.js"></script>
     <script src="js/sync-swap.js"></script>
+    <script src="js/sync-bo.js"></script>
+    <script src="js/sync-first.js"></script>
     <script src="js/auth.js"></script>
     <script src="js/report-export.js"></script>
     <script src="js/report-paper.js"></script>
     <script src="js/report-ui.js"></script>
+    <script src="js/report-bo.js"></script>
     <script src="js/report-page.js"></script>
 </body>
 

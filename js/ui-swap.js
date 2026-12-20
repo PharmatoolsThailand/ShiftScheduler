@@ -1,7 +1,7 @@
 // การแลกเวร 2 ฝ่ายในครั้งเดียว (เจ้าหน้าที่) + ประวัติการแลก
 //   เลือกเวรที่คนอื่นถืออยู่ → ถามว่าแลกกับใคร → ย้ายเวรจากคนนั้นมาให้เรา
 //   เอาเวรของตัวเองออก      → ถามว่ายกให้ใคร (ข้ามได้)
-// ทุกแถวที่บันทึกเก็บชื่อคนกด (byName) ใน SWAPS แบบต่อแถวใหม่ → ย้อนดูได้จากปุ่ม 🕘 (ไม่มีชีตเพิ่ม)
+// ทุกแถวที่บันทึกเก็บชื่อคนกด (byName) ใน SWAPS แบบต่อแถวใหม่ → ย้อนดูได้จากปุ่ม (ไม่มีชีตเพิ่ม)
 const SwapUI = {
     ask: null,       // { kind:'take'|'give', markerId, day, posId, list, sel, run }
     histPos: null,
@@ -105,7 +105,7 @@ const SwapUI = {
         box.innerHTML = `
             <div class="sw-card">
                 <div class="sw-head">
-                    <span>${take ? '🔄 ยืนยันการแลกเวร' : '↗ ยกเวรให้คนอื่น'}</span>
+                    <span>${take ? 'ยืนยันการแลกเวร' : '↗ ยกเวรให้คนอื่น'}</span>
                     <button class="sw-x" type="button" title="ยกเลิก">×</button>
                 </div>
                 <div class="sw-body">
@@ -237,7 +237,7 @@ const SwapUI = {
         box.innerHTML = `
             <div class="sw-card sh-card">
                 <div class="sw-head">
-                    <span class="sh-title">🕘 ประวัติการแลกเวร<small>${UI.esc(pos ? pos.name : '')} · ${Schedule.MONTH_NAMES[App.data.month - 1]} ${App.data.year}</small></span>
+                    <span class="sh-title">ประวัติการแลกเวร<small>${UI.esc(pos ? pos.name : '')} · ${Schedule.MONTH_NAMES[App.data.month - 1]} ${App.data.year}</small></span>
                     <button class="sh-x" type="button" title="ปิด">×</button>
                 </div>
                 <div class="sw-body sh-body">

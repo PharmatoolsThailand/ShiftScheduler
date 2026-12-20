@@ -97,7 +97,7 @@ const Auth = {
             document.querySelectorAll('.tab-panel').forEach(pn => pn.classList.toggle('active', pn.dataset.panel === 'schedule'));
         }
         UI.el('adminPublish').hidden = !App.isAdmin();
-        const cp = UI.el('changePassBtn'); if (cp) cp.hidden = !App.isAdmin();
+        const cp = UI.el('changePassBtn'); if (cp) cp.hidden = !(App.isAdmin() || App.isReport());
         const sb = UI.el('saveSwapBtn'); if (sb) sb.hidden = !App.isStaff();
         const sw = UI.el('swapStatus'); if (sw && !App.isStaff()) { sw.textContent = ''; sw.className = 'publish-status'; }
         this.renderPublishStatus();
@@ -121,6 +121,7 @@ const Auth = {
     storedReportPass() { return App.data.reportPass || (this._preview && this._preview.reportPass) || ''; },
 
     renderPublishStatus() {
+        if (App.isAdmin() && typeof AdminBar !== 'undefined') { AdminBar.render(); return; }   // แอดมินเห็นสถานะเผยแพร่ที่ป้ายของแต่ละกลุ่มอยู่แล้ว
         const el = UI.el('publishStatus');
         if (!el) return;
         const total = App.data.positions.length;
@@ -135,7 +136,7 @@ const Auth = {
     updateAdminHint() {
         const el = UI.el('adminHint');
         if (!el) return;
-        el.textContent = this.storedAdminPass() ? '' : '⚠ ยังไม่ได้ตั้งรหัส — พิมพ์รหัสที่ต้องการแล้วกดเข้าสู่ระบบเพื่อตั้งครั้งแรก';
+        el.textContent = (this.storedAdminPass() || !this.canFirstSetup()) ? '' : '⚠ ยังไม่ได้ตั้งรหัส — พิมพ์รหัสที่ต้องการแล้วกดเข้าสู่ระบบเพื่อตั้งครั้งแรก';
     },
 
     // use published data from Sheet when available, otherwise the names typed on this device
@@ -162,7 +163,7 @@ const Auth = {
         const src = this.gateData();
         const posSel = UI.el('loginPos'), nameSel = UI.el('loginName');
         if (!src.positions || !src.positions.length) {
-            this._fillSel(posSel, '<option value="">— ยังไม่มีตำแหน่ง —</option>');
+            this._fillSel(posSel, '<option value="">— ยังไม่มีกลุ่มงาน —</option>');
             this._fillSel(nameSel, '');
             return;
         }
@@ -177,9 +178,27 @@ const Auth = {
         const staff = (src.staff || []).filter(s => s.pos === pos);   // คน "ไม่ลงเวร" ยังเข้าระบบมาแลกเวรได้ (ธงนี้มีผลแค่ตัวสุ่ม)
         const html = staff.length
             ? staff.map(s => `<option value="${s.id}">${UI.esc(s.name)}</option>`).join('')
-            : '<option value="">— ไม่มีรายชื่อในตำแหน่งนี้ —</option>';
+            : '<option value="">— ไม่มีรายชื่อในกลุ่มงานนี้ —</option>';
         this._fillSel(nameSel, html, keep ? this.gatePick.name : '');
         if (!keep) this.gatePick.name = nameSel.value || '';   // ผู้ใช้เปลี่ยนตำแหน่งเอง = เริ่มเลือกชื่อใหม่
+    },
+
+    // "ยังไม่มีรหัส" เชื่อได้เมื่อชีตตอบกลับมาแล้วเท่านั้น — กำลังโหลด/ดึงไม่สำเร็จ ไม่ได้แปลว่าไม่เคยตั้ง
+    gateState: 'idle',   // idle | loading | ok | failed
+    canFirstSetup() { return !this.validUrl() || this.gateState === 'ok'; },
+    gateWaitMsg() {
+        return this.gateState === 'failed'
+            ? 'เชื่อมต่อชีตไม่สำเร็จ ตรวจรหัสไม่ได้ — กำลังลองใหม่ รอสักครู่แล้วกดอีกครั้ง'
+            : 'กำลังโหลดข้อมูลจากชีต รอสักครู่แล้วกดอีกครั้ง';
+    },
+    // _getOnce คืน null เมื่อเซิร์ฟเวอร์ตอบ ok:false (ชีตว่างจริงจะได้ {}) จึงนับเป็นล้มเหลว
+    async fetchGate() {
+        this.gateState = 'loading';
+        try {
+            const data = await this.fetchPublished();
+            this.gateState = data ? 'ok' : 'failed';
+            return data;
+        } catch (e) { this.gateState = 'failed'; throw e; }
     },
 
     async loadGatePreview() {
@@ -188,13 +207,13 @@ const Auth = {
         const hasLocal = (App.data.staff || []).length > 0;
         msg.textContent = hasLocal ? 'กำลังอัปเดตรายชื่อ... (เลือกชื่อแล้วเข้าสู่ระบบได้เลย)' : 'กำลังดึงรายชื่อ...';
         try {
-            const data = await this.fetchPublished();
-            if (!data) { msg.textContent = 'ยังไม่มีตารางที่เผยแพร่ — ให้ Admin เผยแพร่ก่อน'; return; }
+            const data = await this.fetchGate();
+            if (!data) { msg.textContent = 'ดึงข้อมูลไม่สำเร็จ — ฝั่ง Google ขัดข้อง ลองรีเฟรชหน้าอีกครั้ง'; return; }
             this._preview = data;
             this.rememberGatePick();     // กันตัวเลือกที่ผู้ใช้เพิ่งกดหลุดตอนเติมรายชื่อชุดใหม่
             this.fillGateStaff();
             this.updateAdminHint();
-            msg.textContent = data.published ? 'เลือกชื่อแล้วกดเข้าสู่ระบบ' : '⏳ ตารางยังไม่เผยแพร่ (เข้าได้แต่จะยังไม่เห็นเวร)';
+            msg.textContent = data.published ? 'เลือกชื่อแล้วกดเข้าสู่ระบบ' : 'ตารางยังไม่เผยแพร่ (เข้าได้แต่จะยังไม่เห็นเวร)';
         } catch (e) { msg.textContent = 'ดึงไม่สำเร็จ: ' + e.message; }
     },
 
@@ -209,7 +228,9 @@ const Auth = {
         if (this._isHtml(r.text)) throw new Error('Google ส่งหน้าเว็บกลับมาแทนข้อมูล (ฝั่ง Google ขัดข้องชั่วคราว)');
         const json = JSON.parse(r.text);
         if (!json || !json.ok || !json.data) return null;
-        return typeof json.data === 'string' ? JSON.parse(json.data) : json.data;
+        const data = typeof json.data === 'string' ? JSON.parse(json.data) : json.data;
+        if (data && typeof data === 'object') data.__ver = String(json.ver || '');   // เลขรุ่นข้อมูล → loadFrom/FirstSync เก็บคู่ baseline ไว้ส่งกลับตอนบันทึก
+        return data;
     },
 
     // Google ช้าเป็นราย request ไม่ได้ช้าทั้งระบบ → เส้นแรกเงียบเกิน HEDGE_MS ก็ยิงอีกเส้นแข่ง เอาอันที่ถึงก่อน
@@ -250,7 +271,13 @@ const Auth = {
 
     fetchPublished() { return this._raceGet(this.getUrl()); },
 
-    loginAdmin() { App.setSession('admin', null); this.afterLogin(); },
+    loginAdmin() {
+        App.setSession('admin', null);
+        // เครื่องใหม่ไม่มีอะไรให้เสีย → เอาข้อมูลจากชีตมาเลย แทนการเปิดแอปเปล่าที่ชวนให้กรอกใหม่
+        const p = this._preview;
+        if (!App.hasBaseline() && !(App.data.staff || []).length && p && p.staff && p.staff.length) App.loadFrom(p);
+        this.afterLogin();
+    },
 
     loginStaff() {
         const id = UI.el('loginName').value;
@@ -269,43 +296,70 @@ const Auth = {
     // ---- publish (admin): per-position or all — promote each group's draft, snapshot, push full blob ----
     async _releasePositions(posIds) {
         if (!App.isAdmin()) return;
-        if (!this.validUrl()) { alert('ตั้งค่าลิงก์ Google Sheet ก่อน (แท็บ ⚙️ ตั้งค่าเวร)'); return; }
+        if (!this.validUrl()) { Dialog.notice('ยังไม่ได้เชื่อม Google Sheet', 'ตั้งค่าลิงก์ Apps Script ใน js/config.js ก่อน'); return; }
+        if (!await FirstSync.ensure()) return;
         const ym = App.currentKey();
+        const undo = this.pubSnapshot();   // server ปฏิเสธตรง ๆ = ไม่ได้เขียนอะไรแน่นอน → ต้องคืนสถานะในเครื่อง ไม่งั้นจอขึ้น "เผยแพร่แล้ว" ทั้งที่ชีตไม่รู้เรื่อง
         // เผยแพร่ = COPY ร่างที่เลือก → ตารางบุคลากร (publishedSchedules) เท่านั้น · ไม่ promote ทับร่าง 1-3 (แยกตารางกัน)
         posIds.forEach(pid => { App.snapshotPublishedPos(ym, pid); App.markPosPublished(pid); });
         const staffIds = App.data.staff.filter(s => posIds.includes(s.pos)).map(s => s.id);   // ลบ overlay การแลกเก่าของกลุ่มที่เผยแพร่ (เริ่มใหม่บนตารางที่เพิ่งเผยแพร่)
         App.save();
         UI.render();
         const st = UI.el('publishStatus');
-        if (st) { st.textContent = 'กำลังเผยแพร่...'; st.className = 'publish-status'; }
+        if (st) { st.textContent = 'กำลังเผยแพร่...'; st.className = 'publish-status busy'; }
         const body = this.saveBody('publish'); body.swapReset = { ym, staffIds };
         const json = await this.postJson(body);
-        if (json.ok) App.setBaseline();
+        if (json.ok) App.setBaseline(json.ver);
+        else if (json.code) this.pubRestore(undo);   // ตีกลับโดยเจตนา = ชีตไม่ถูกแตะ → เครื่องนี้ต้องไม่ค้างสถานะ "เผยแพร่แล้ว"
         if (st) {
             if (json.ok) { st.textContent = `เผยแพร่แล้ว ✓ ${App.data.publishedAt}`; st.className = 'publish-status ok'; }
             else { st.textContent = 'เผยแพร่ไม่สำเร็จ: ' + json.error; st.className = 'publish-status err'; }
         }
-        this.renderPublishStatus();
+        UI.render();
+        AdminBar.settle();
+        await this.staleStop(json);
     },
-    publishPos(posId) {
-        const p = App.getPosition(posId);
-        if (p && confirm(`เผยแพร่กลุ่ม "${p.name}" ให้เจ้าหน้าที่ดู?\n(ร่างที่เลือกอยู่ของกลุ่มนี้กลายเป็นตารางจริง · ร่างอื่นของกลุ่มถูกล้าง)`)) this._releasePositions([posId]);
+
+    // สถานะการเผยแพร่ทั้งชุด — ใช้คืนค่าเมื่อ server ปฏิเสธ (เผยแพร่/ยกเลิกเผยแพร่ แก้ในเครื่องก่อนยิงขึ้นชีต)
+    PUB_FIELDS: ['publishedPos', 'publishedDraft', 'publishedSchedules', 'published', 'publishedAt'],
+    pubSnapshot() {
+        const o = {};
+        this.PUB_FIELDS.forEach(f => { o[f] = JSON.parse(JSON.stringify(App.data[f] === undefined ? null : App.data[f])); });
+        return o;
     },
+    pubRestore(snap) {
+        if (!snap) return;
+        this.PUB_FIELDS.forEach(f => { App.data[f] = snap[f]; });
+        App.save();
+    },
+    publishPos(posId) { AdminBar.openPublish(posId); },
     async unpublishPos(posId) {
         if (!App.isAdmin()) return;
-        if (!this.validUrl()) { alert('ตั้งค่าลิงก์ Google Sheet ก่อน (แท็บ ⚙️ ตั้งค่าเวร)'); return; }
+        if (!this.validUrl()) { Dialog.notice('ยังไม่ได้เชื่อม Google Sheet', 'ตั้งค่าลิงก์ Apps Script ใน js/config.js ก่อน'); return; }
         const p = App.getPosition(posId);
-        if (!p || !confirm(`ยกเลิกการเผยแพร่กลุ่ม "${p.name}"?\nเจ้าหน้าที่จะไม่เห็นตารางกลุ่มนี้ (จอเปล่า) — ข้อมูลเวรยังอยู่ กดเผยแพร่ใหม่ได้`)) return;
+        if (p && !await FirstSync.ensure()) return;
+        if (!p) return;
+        const sure = await Dialog.confirm({
+            title: `ยกเลิกเผยแพร่ ${UI.esc(p.name)}`,
+            html: '<p class="pa-what">เจ้าหน้าที่จะไม่เห็นตารางกลุ่มนี้และแลกเวรไม่ได้ · ร่างยังอยู่ กดเผยแพร่ใหม่ได้</p>',
+            ok: 'ยกเลิกเผยแพร่',
+            cancel: 'ไม่ยกเลิก',
+            danger: true
+        });
+        if (!sure) return;
+        const undo = this.pubSnapshot();
         App.unmarkPosPublished(posId);
         App.save();
         UI.render();
         const st = UI.el('publishStatus');
-        if (st) { st.textContent = 'กำลังยกเลิกเผยแพร่...'; st.className = 'publish-status'; }
+        if (st) { st.textContent = 'กำลังยกเลิกเผยแพร่...'; st.className = 'publish-status busy'; }
         const json = await this.postJson(this.saveBody('publish'));   // meta (publishedPos) เปลี่ยน → เซฟเฉพาะส่วนที่แก้
-        if (json.ok) App.setBaseline();
+        if (json.ok) App.setBaseline(json.ver);
+        else if (json.code) { this.pubRestore(undo); UI.render(); }   // ชีตยังเผยแพร่อยู่ → เครื่องนี้ต้องไม่ขึ้นว่ายกเลิกแล้ว
         if (json.ok) this.setSyncStatus(`ยกเลิกเผยแพร่ "${p.name}" แล้ว ✓`, 'ok');
         else this.setSyncStatus('ไม่สำเร็จ: ' + json.error, 'err');
-        this.renderPublishStatus();
+        AdminBar.settle();
+        await this.staleStop(json);
     },
 
     // payload ทั้งชุด (ครั้งแรก/ยังไม่มี baseline) — ตัด field ที่ backend ไม่ได้ใช้ (swapLog/swapOverlay/staffBoard)
@@ -320,33 +374,52 @@ const Auth = {
     },
     // body บันทึก — มี baseline: ส่งเฉพาะหมวด/คนที่แก้ (partial ลด token) · ไม่มี: ส่งทั้งชุด (backend จะ migrate เป็นแยกหมวดให้)
     saveBody(action) {
-        if (!App.hasBaseline()) return { action, data: this.pushBlob() };
+        const baseVer = SyncMark.ver();   // ชีตเปลี่ยนหลังจากเครื่องนี้ดึงข้อมูล → backend ตีกลับ code:'stale' แทนที่จะปล่อยให้เขียนทับ
+        if (!App.hasBaseline()) return { action, baseVer, data: this.pushBlob() };
         const diff = App.dirtyPush();
-        return { action, sections: diff.sections, staff: diff.staff };
+        return { action, baseVer, sections: diff.sections, staff: diff.staff, fields: diff.fields };
+    },
+
+    // backend ตีกลับเพราะชีตใหม่กว่า — บอกให้รู้ว่าต้องทำอะไรต่อ แทนตัวหนังสือแดงบรรทัดเดียวที่มองข้ามง่าย
+    // คืน true = จัดการแล้ว (ผู้เรียกไม่ต้องขึ้น error ซ้ำ)
+    async staleStop(json) {
+        if (!json || json.code !== 'stale') return false;
+        this.setSyncStatus('ยังไม่ได้บันทึก — ชีตมีของใหม่กว่า', 'err');
+        const go = await Dialog.confirm({
+            title: 'ชีตมีการบันทึกใหม่กว่าในเครื่องนี้',
+            html: `<p class="pa-what">มีคนบันทึกขึ้นชีตหลังจากเครื่องนี้ดึงข้อมูลไป — ถ้าบันทึกทับตอนนี้งานของเขาจะหาย ระบบจึงยังไม่บันทึกให้</p>
+                <p class="pa-note">ดึงล่าสุดมาก่อน (งานที่ยังไม่บันทึกในเครื่องนี้จะถูกถามก่อนทับ) แล้วค่อยบันทึกใหม่</p>`,
+            ok: 'ดึงล่าสุดเลย',
+            cancel: 'ไว้ก่อน'
+        });
+        if (go) this.refresh();
+        return true;
     },
 
     // ---- manual save (admin): back up ALL working data (staff/ตั้งค่า/วันลา/ตาราง) to the Sheet
     //      WITHOUT publishing — action 'saveData' writes only the DATA blob, no readable sheets → nothing leaks ----
     async pushSave() {
         if (!App.isAdmin() && !App.isReport()) return;   // หน้าสรุปเวรบันทึกได้เฉพาะหมวด report (dirtyPush ส่งเฉพาะที่แก้)
-        if (!this.validUrl()) { alert('ตั้งค่าลิงก์ Google Sheet ก่อน (แท็บ ⚙️ ตั้งค่าเวร)'); return; }
+        if (!this.validUrl()) { Dialog.notice('ยังไม่ได้เชื่อม Google Sheet', 'ตั้งค่าลิงก์ Apps Script ใน js/config.js ก่อน'); return; }
         App.save();
+        if (!await FirstSync.ensure()) return;
         if (App.hasBaseline()) {   // ไม่มีอะไรเปลี่ยน → ไม่ต้องยิง (ประหยัด)
             const diff = App.dirtyPush();
-            if (!Object.keys(diff.sections).length && !diff.staff) { this.setSyncStatus('บันทึกแล้ว (ไม่มีการเปลี่ยนแปลง) ✓', 'ok'); return; }
+            if (!Object.keys(diff.sections).length && !diff.staff && !diff.fields) { this.setSyncStatus('บันทึกแล้ว (ไม่มีการเปลี่ยนแปลง) ✓', 'ok'); return; }
         }
         const st = UI.el('publishStatus');
-        if (st) { st.textContent = '💾 กำลังบันทึก...'; st.className = 'publish-status'; }
+        if (st) { st.textContent = 'กำลังบันทึก...'; st.className = 'publish-status busy'; }
         const json = await this.postJson(this.saveBody('saveData'));
-        if (json.ok) { App.setBaseline(); this.setSyncStatus(`บันทึกแล้ว ✓ ${new Date().toLocaleTimeString('th-TH')}`, 'ok'); }
+        if (json.ok) { App.setBaseline(json.ver); this.setSyncStatus(`บันทึกแล้ว ✓ ${new Date().toLocaleTimeString('th-TH')}`, 'ok'); }
         else this.setSyncStatus('บันทึกไม่สำเร็จ: ' + json.error, 'err');
+        if (typeof AdminBar !== 'undefined') AdminBar.settle();
+        await this.staleStop(json);
     },
-    saveGroup() { return this.pushSave(); },   // per-position 💾 saves the whole working blob (atomic)
 
     setSyncStatus(msg, kind) {
         const el = UI.el('publishStatus');
         if (!el) return;
-        el.textContent = (App.data.published ? '' : '(ฉบับร่าง) ') + msg;
+        el.textContent = msg;
         el.className = 'publish-status' + (kind ? ' ' + kind : '');
     },
 
@@ -354,9 +427,29 @@ const Auth = {
     _unsavedSwap: false,
     async saveMySwap() {
         if (!App.isStaff() || !App.session.staffId) return;
-        if (!this.validUrl()) { alert('ยังไม่ได้ตั้งค่าลิงก์ Google Sheet'); return; }
+        if (!this.validUrl()) { Dialog.notice('ยังไม่ได้เชื่อม Google Sheet', 'ตั้งค่าลิงก์ Apps Script ใน js/config.js ก่อน'); return; }
         // กลุ่มยังไม่เผยแพร่ = ตารางว่าง → ถ้าบันทึกจะได้แถว SWAPS ว่างที่ทับตารางเผยแพร่ภายหลังจนเวรหายทั้งเดือน
         const me = App.currentStaff();
+        if (this._savingSwap) return;   // ช้าได้ถึงหลายสิบวิ — กันกดซ้ำซ้อน งานที่แก้ระหว่างรอจะค้างให้กดบันทึกรอบถัดไป
+        this._savingSwap = true;
+        const saveBtn = UI.el('saveSwapBtn');
+        if (saveBtn) saveBtn.disabled = true;
+        try { await this._saveMySwap(me); }
+        finally {
+            this._savingSwap = false;
+            if (saveBtn) saveBtn.disabled = false;
+        }
+    },
+    async _saveMySwap(me) {
+        const hadBo = BoSync.hasDirty(), hadSwap = App.swapDirtyMonths().length > 0;
+        UI.setSwapStatus('กำลังบันทึก...', '');
+        const boErr = await BoSync.push();
+        if (boErr) { UI.setSwapStatus(boErr, 'err'); return; }
+        if (hadBo && !hadSwap) {
+            this._unsavedSwap = false;
+            UI.setSwapStatus('บันทึกเวร Back Office แล้ว ✓', 'ok');
+            return;
+        }
         if (!me || !App.posPublished(me.pos)) { UI.setSwapStatus('เดือนนี้ยังไม่เผยแพร่ — ยังบันทึกการแลกไม่ได้', 'err'); return; }
         UI.setSwapStatus('กำลังบันทึก...', '');
         await this.pushSwap();
@@ -382,24 +475,68 @@ const Auth = {
         const t = localStorage.getItem('ss_lastFetch');
         if (t) this.setRefreshStatus('ข้อมูลล่าสุด: ' + this.fmtFetchTime(t), '');
     },
-    async refresh() {
-        if (!this.validUrl()) { alert('ยังไม่ได้ตั้งค่าลิงก์ Google Sheet'); return; }
-        if (App.isAdmin() && !confirm('โหลดตารางที่เผยแพร่ล่าสุด? งานที่ยังไม่เผยแพร่ในเครื่องนี้จะถูกทับ')) return;
-        if (App.isStaff() && this._unsavedSwap && !confirm('มีการแลกเวรที่ยังไม่บันทึก จะทิ้งแล้วดึงข้อมูลใหม่ไหม?')) return;
+    // รับข้อมูลจากชีตมาแทนของในเครื่อง
+    adopt(data) {
+        App.loadFrom(data);
+        this._unsavedSwap = false;
+        this.applyRole();
+        UI.render();
+        UI.setSwapStatus('', '');
+        const now = new Date().toISOString();
+        localStorage.setItem('ss_lastFetch', now);
+        this.setRefreshStatus('✓ ข้อมูลล่าสุด: ' + this.fmtFetchTime(now), 'ok');
+    },
+
+    // opt.auto = ดึงเองตอนเปิดหน้า: ห้ามถาม และต้องไม่ทิ้งงานที่ยังไม่บันทึก
+    async refresh(opt) {
+        const auto = !!(opt && opt.auto);
+        if (!this.validUrl()) { Dialog.notice('ยังไม่ได้เชื่อม Google Sheet', 'ตั้งค่าลิงก์ Apps Script ใน js/config.js ก่อน'); return; }
+        let discard = false;
+        if (!auto && (App.isAdmin() || App.isReport())) {
+            const ch = SyncMark.changes();
+            if (!ch || ch.labels.length) {
+                const sure = await Dialog.confirm({
+                    title: 'ดึงข้อมูลจากชีตมาแทนของในเครื่อง',
+                    html: ch
+                        ? `<div class="pa-box warn"><b>${UI.ic('alert')} งานที่ยังไม่บันทึกจะถูกทับ</b><p>${ch.labels.map(l => UI.esc(l)).join(' · ')}</p></div>`
+                        : '<p class="pa-what">ข้อมูลในเครื่องนี้จะถูกแทนด้วยข้อมูลบนชีต</p>',
+                    ok: 'ดึงมาทับ',
+                    danger: true
+                });
+                if (!sure) return;
+            }
+        }
+        if (!auto && App.isStaff() && this._unsavedSwap) {
+            discard = await Dialog.confirm({
+                title: 'มีการแลกเวรที่ยังไม่บันทึก',
+                html: '<p class="pa-what">ดึงข้อมูลใหม่ตอนนี้ การแลกที่ยังไม่บันทึกจะหาย</p>',
+                ok: 'ทิ้งการแลกแล้วดึงใหม่',
+                cancel: 'กลับไปบันทึกก่อน',
+                danger: true
+            });
+            if (!discard) return;
+            App.data.boDirty = {};
+        }
         const btn = UI.el('refreshBtn');
         if (btn) { btn.classList.add('loading'); btn.disabled = true; }
         this.setRefreshStatus('กำลังดึงข้อมูล...', 'busy');
         try {
             const data = await this.fetchPublished();
-            if (!data) { this.setRefreshStatus('ยังไม่มีตารางที่เผยแพร่', 'err'); return; }
-            App.loadFrom(data);
-            this._unsavedSwap = false;
-            this.applyRole();
-            UI.render();
-            UI.setSwapStatus('', '');
-            const now = new Date().toISOString();
-            localStorage.setItem('ss_lastFetch', now);
-            this.setRefreshStatus('✓ ข้อมูลล่าสุด: ' + this.fmtFetchTime(now), 'ok');
+            if (!data) { this.setRefreshStatus('ดึงไม่สำเร็จ — ฝั่ง Google ขัดข้อง ลองใหม่อีกครั้ง', 'err'); return; }
+            // ตอนดึงอาจช้าหลายสิบวิ เจ้าหน้าที่แลกเวรต่อได้ จึงเก็บงานค้าง "ตอนได้คำตอบ" ไม่ใช่ตอนเริ่ม
+            const keep = App.isStaff() && !discard ? SwapSync.dirtySnapshot() : [];
+            Undo.mark('ดึงข้อมูลจากชีต');
+            this.adopt(data);
+            if (keep.length) {
+                const r = SwapSync.reapply(keep, data);
+                this._unsavedSwap = r.kept > 0 || BoSync.hasDirty();
+                if (r.lost || r.clash) UI.setSwapStatus(`การแลกบางส่วนวางกลับไม่ได้ (Admin เผยแพร่ใหม่หรือมีคนแลกวันเดียวกันไปก่อน) — ตรวจตารางอีกครั้ง`, 'err');
+                else if (r.kept) UI.setSwapStatus('● มีการแลกที่ยังไม่บันทึก — กดบันทึกการแลกเวร', 'warn');
+                if (r.kept) UI.render();
+            } else if (BoSync.hasDirty()) {
+                this._unsavedSwap = true;
+                UI.setSwapStatus('● มีเวร Back Office ที่ยังไม่บันทึก — กดบันทึก', 'warn');
+            }
         } catch (e) {
             this.setRefreshStatus('ดึงไม่สำเร็จ (' + e.message + ') — ยังใช้ข้อมูลในเครื่องได้ กด ⟳ ลองใหม่', 'err');
         } finally {

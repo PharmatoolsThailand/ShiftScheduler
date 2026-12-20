@@ -148,8 +148,6 @@ button { font-family: inherit; cursor: pointer; border: none; border-radius: var
 /* ---- Positions manager ---- */
 .positions-list { display: flex; flex-direction: column; gap: 8px; }
 .pos-row { display: flex; align-items: center; gap: 10px; }
-.pos-pairmode { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-muted); white-space: nowrap; margin-left: auto; }
-.pos-pairmode select { width: auto; font-size: 12.5px; padding: 5px 7px; }
 .pos-inp { font-family: inherit; font-size: 15px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 200px; background: #fff; }
 .pos-inp:focus { outline: 2px solid var(--secondary); outline-offset: -1px; }
 .pos-meta { font-size: 12.5px; color: var(--text-muted); white-space: nowrap; }
@@ -198,8 +196,34 @@ button { font-family: inherit; cursor: pointer; border: none; border-radius: var
 .marker-editor-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .marker-table { border-collapse: collapse; width: 100%; min-width: 980px; }
 .marker-table tbody tr:hover { background: #f8fafc; }
+.marker-table.rr-table { min-width: 620px; }
+.rr-table .rr-label { min-width: 210px; font-size: 14px; padding: 6px 10px; }
+.rr-table .rr-sec td { background: var(--primary-light, #f0fdfa); color: var(--primary); font-weight: 700; font-size: 13.5px; padding: 6px 10px; }
+.rr-table .rr-sec small { color: var(--text-muted); font-weight: 400; font-size: 12.5px; margin-left: 6px; }
+.rr-num { width: 72px; text-align: center; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
+.rr-num::placeholder { color: #94a3b8; }
+.rr-pair { padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
+.rr-name { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rr-help { flex: 0 0 auto; width: 22px; height: 22px; padding: 0; border: 1px solid var(--primary); border-radius: 50%; background: #fff; color: var(--primary); font-size: 13px; font-weight: 700; line-height: 1; cursor: pointer; }
+.rr-help:hover { background: var(--primary); color: #fff; }
+.rh-case { margin-top: 10px; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; }
+.rh-case p { margin: 7px 0 0; font-size: 13.5px; }
+.rh-scroll { margin-top: 6px; overflow-x: auto; }
+.rh-table { border-collapse: collapse; width: 100%; }
+.rh-table th, .rh-table td { border: 1px solid var(--border); padding: 2px 1px; text-align: center; font-size: 12px; font-weight: 500; min-width: 25px; height: 28px; }
+.rh-table thead th { background: #f8fafc; color: var(--text-muted); height: 20px; }
+.rh-table .rh-who { position: sticky; left: 0; z-index: 1; background: #f8fafc; color: var(--text-muted); padding: 2px 6px; white-space: nowrap; }
+.rh-table .rh-wk { background: var(--weekend-bg); }
+.rh-table td.rh-hl { outline: 2px solid #ea580c; outline-offset: -2px; }
+.rh-table td.rh-bad { outline: 2px solid var(--danger); outline-offset: -2px; background: #fef2f2; }
+.rh-table .mk-chip { display: block; min-width: 0; margin: 1px; padding: 0 2px; font-size: 12px; line-height: 1.35; }
+.rh-chip { display: block; margin: 1px; padding: 0 2px; border-radius: 4px; background: #ccfbf1; color: #115e59; font-size: 12px; line-height: 1.35; white-space: nowrap; }
+.rh-chip.leave { background: #fef3c7; color: #92400e; }
 .marker-table th, .marker-table td { border: 1px solid var(--border); padding: 3px 7px; }
 .marker-table thead th { background: var(--primary); color: #fff; font-weight: 600; font-size: 13px; text-align: left; padding: 8px; }
+.marker-table thead .mk-grp { text-align: center; padding: 4px 8px; }
+.marker-table thead .mk-gs { border-left: 2px solid rgba(255, 255, 255, .75); }
+.marker-table:not(.rr-table) tbody td:nth-child(2), .marker-table:not(.rr-table) tbody td:nth-child(3), .marker-table:not(.rr-table) tbody td:nth-child(7), .marker-table:not(.rr-table) tbody td:nth-child(10) { border-left: 2px solid #94a3b8; }
 .marker-table .mk-prev { text-align: center; color: #1f2937; width: 108px; padding: 6px 8px; }
 .mk-prev-chip { display: block; font-weight: 700; font-size: 15px; line-height: 1.5; }
 .mk-prev-label { display: block; font-size: 11.5px; color: #475569; margin-top: 2px; line-height: 1.3; }
@@ -599,7 +623,7 @@ th.total-col { background: #0a655a; }
 /* Back office marker settings */
 .bomk-list { display: flex; flex-direction: column; gap: 8px; }
 .bomk-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.bomk-row .mk-chip { min-width: 34px; height: 26px; font-weight: 700; }
+.bomk-row .mk-chip { flex: none; width: 56px; height: 26px; font-weight: 700; }
 .bomk-inp { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
 .bomk-inp[data-field="text"] { width: 130px; }
 .bomk-label { flex: 1; min-width: 150px; }
@@ -644,7 +668,7 @@ th.total-col { background: #0a655a; }
 .rm-sym { width: 94px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; font: inherit; font-weight: 600; text-align: center; }
 .rm-unit { margin-left: 3px; color: var(--text-muted); font-style: normal; font-size: 11px; }
 .mk-kind { min-width: 130px; }
-.bomk-kind { min-width: 130px; }
+.bomk-kind { width: 190px; }
 .bomk-hours { width: 66px; text-align: right; }
 .report-note { margin: 10px 0 0; line-height: 1.7; }
 .report-note .btn-secondary { margin-left: 8px; }
@@ -656,7 +680,8 @@ th.total-col { background: #0a655a; }
 .cap-must-chip input:checked + .mk-chip { opacity: 1; outline: 2px solid var(--primary); outline-offset: 1px; }
 .cap-ban { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; margin-left: auto; }
 .cap-ban-lbl { font-size: 12px; color: var(--text-muted); margin-right: 2px; }
-.random-result { font-size: 13px; margin: 10px 0 0; min-height: 16px; }
+.random-result { font-size: 13px; margin: 10px 0 0; min-height: 16px; white-space: pre-line; }
+.split-warn { font-size: 13px; color: #c2410c; }
 .random-result.ok { color: var(--primary); font-weight: 600; }
 .random-result.warn { color: #c2410c; font-weight: 600; }
 .random-result.err { color: var(--danger); font-weight: 600; }
@@ -912,7 +937,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
 .role-admin .staff-name { font-size: 13px; }
 .role-admin .staff-role { font-size: 10.5px; }
 .role-admin .day-col .dnum { font-size: 12.5px; }
-.role-admin .day-col .dow { font-size: 9.5px; }
+.role-admin .day-col .dow { font-size: 10.5px; }
 
 /* ---- หน้าแลกเวร (เจ้าหน้าที่): สเกลเล็กลงทั้งหน้า — ใช้ทุกความกว้าง ไม่ใช่เฉพาะมือถือ
      (หน้าแอดมินไม่แตะ — เครื่องมือเยอะกว่ามาก ต้องการปุ่มใหญ่) ---- */
@@ -998,11 +1023,10 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
     /* แถวตำแหน่ง/สถานที่: ตัดขึ้นบรรทัดใหม่แทนล้นจอ */
     .pos-row, .wp-head { flex-wrap: wrap; }
     .pos-inp, .wp-name { flex: 1 1 150px; min-width: 0; }
-    .pos-pairmode, .wp-sum { width: 100%; margin-left: 0; }
+    .wp-sum { width: 100%; margin-left: 0; }
     .pos-meta { white-space: normal; flex: 1 1 auto; min-width: 0; font-size: 12px; }
     .subtab-nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .subtab-btn { flex: 0 0 auto; }
-    .pos-pairmode select { flex: 1; min-width: 0; }
     .wp-toggle { margin-left: auto; }
     .month-nav #monthSelect { min-width: 90px; }
 
@@ -1169,13 +1193,11 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
     .role-admin .pos-actions { flex: 1 1 100%; justify-content: flex-end; flex-wrap: nowrap; gap: 3px; margin-left: 0; }
     .role-admin .draft-tabs { flex: 0 1 auto; min-width: 0; margin-right: auto; overflow: hidden; }
     .role-admin .draft-tab { padding: 4px 6px; font-size: 11px; }
-    .role-admin .pos-actions .pos-random,
-    .role-admin .pos-actions .pos-save {
+    .role-admin .pos-actions .pos-random {
         font-size: 0; gap: 0; padding: 0; width: 32px; min-width: 32px; height: 29px; overflow: hidden;
         display: inline-flex; align-items: center; justify-content: center;
     }
-    .role-admin .pos-actions .pos-random .ic,
-    .role-admin .pos-actions .pos-save .ic { width: 15px; height: 15px; }
+    .role-admin .pos-actions .pos-random .ic { width: 15px; height: 15px; }
     .role-admin .pos-actions button { padding: 5px 8px; font-size: 11.5px; gap: 4px; }
     .role-admin .pos-actions .ic { width: 14px; height: 14px; }
     .role-admin .pos-actions .menu-btn { padding: 0 8px; min-height: 29px; }   /* ไม่งั้นเตี้ยกว่าปุ่มข้าง 10px */
@@ -1214,6 +1236,7 @@ input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:foc
 .rep-caret { color: var(--primary); transition: transform .15s; }
 .rep-toggle.open .rep-caret { transform: rotate(90deg); }
 .rstype-tab { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.rstype-tab + .rstype-tab { margin-left: 0; }
 .rstype-badge { padding: 1px 7px; border-radius: 999px; background: #ffedd5; color: #9a3412; font-size: 12px; font-weight: 600; }
 .rep-setbody { padding: 12px 14px; border: 1px solid var(--border); border-top: none; border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
 .rep-sethint { display: block; margin: 0 0 10px; }
@@ -1318,11 +1341,8 @@ body:not(.printing-paper) .ppr-lb:hover { background: #fffbeb; box-shadow: 0 0 0
 /* ---- Print: A4 landscape — full-width table, each position on its own page ---- */
 /* หน้าจอกลาง (โน้ตบุ๊ค): แถบบนของแอดมินยาวเกินจนตกบรรทัด — ใช้ชื่อบทบาทแบบสั้น */
 @media (max-width: 1200px) {
-    .role-admin .uw-full { display: none; }
-    .role-admin .uw-short { display: inline; }
     .role-admin .app-brand { display: none; }
-    /* nowrap: ให้ข้อความสถานะหดแทนการดันกลุ่มปุ่มตกบรรทัด (ตกทีหนึ่ง แถบสูงขึ้น 50px และดันหัวตารางที่เกาะลงตาม) */
-    .role-admin .app-bar-row { flex-wrap: nowrap; }
+}
 }
 
 /* จอแคบกว่านั้น: ตัดคำขยายบนปุ่ม ให้แถบบนยังเป็นแถวเดียว */
@@ -1458,4 +1478,105 @@ body:not(.printing-paper) .ppr-lb:hover { background: #fffbeb; box-shadow: 0 0 0
     /* ขอบกระดาษมาจาก @page (7mm) แล้ว — กล่องจึงเท่ากับพื้นที่พิมพ์พอดี */
     body.printing-paper .paper { width: 283mm; height: 196mm; padding: 0; box-shadow: none; break-after: page; page-break-after: always; }
     body.printing-paper .ppr-wrap:last-child .paper { break-after: auto; page-break-after: auto; }
+}
+
+/* ---- แถบแอดมิน: งานค้าง · ปัญหาในตาราง · กระโดดไปกลุ่มงาน · ยืนยันเผยแพร่ ---- */
+.role-admin .admin-publish { gap: 8px; }
+/* ปุ่มเพิ่มมาอีก 1 ตัว — ห้ามให้แถบตกเป็น 2 แถว (ดันหัวตารางลง 50px) ให้ข้อความสถานะเป็นตัวหดแทน */
+@media (min-width: 681px) {
+    /* เวลาซิงก์อยู่ในสถานะบันทึกแล้ว เหลือข้อความดึงข้อมูลไว้แค่ตอนกำลังดึง/ดึงพลาด ไม่งั้นเบียดคำว่ายังไม่บันทึกจนหาย */
+    .role-admin #refreshStatus:not(.busy):not(.err) { display: none; }
+    .role-admin .app-bar-row { flex-wrap: nowrap; }
+    .role-admin .app-bar-actions { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; }
+    .role-admin .app-bar-actions button, .role-admin .admin-publish, .role-admin .user-who { flex-shrink: 0; }
+}
+@media (max-width: 1500px) {
+    .role-admin .uw-full { display: none; }
+    .role-admin .uw-short { display: inline; }
+}
+#saveSettingsBtn { position: relative; }
+#saveSettingsBtn.has-unsaved::after {
+    content: ""; position: absolute; top: -4px; right: -4px; width: 10px; height: 10px;
+    border-radius: 50%; background: #ea580c; box-shadow: 0 0 0 2px #fff;
+}
+
+.prob-btn { display: inline-flex; align-items: center; gap: 5px; padding: 7px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--primary); line-height: 1.3; }
+.prob-btn .ic { width: 15px; height: 15px; }
+.prob-btn.has-problem { color: #b91c1c; border-color: #fca5a5; background: #fef2f2; }
+.prob-btn.has-problem:hover { color: #b91c1c; border-color: #b91c1c; }
+.prob-pop { width: 330px; max-height: min(420px, calc(100vh - 110px)); overflow-y: auto; }
+.prob-group { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px 3px; font-size: 13px; font-weight: 700; color: var(--primary); }
+.prob-group span { font-size: 11.5px; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
+.prob-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.prob-item { justify-content: space-between; gap: 4px; padding: 4px 8px; font-size: 13px; white-space: nowrap; }
+.prob-empty { padding: 10px; font-size: 13px; color: var(--text-muted); }
+
+.group-jump { display: flex; align-items: center; gap: 6px; margin-left: auto; min-width: 0; overflow-x: auto; }
+.gj-btn {
+    display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; padding: 3px 5px 3px 11px;
+    background: #fff; color: var(--text-muted); border: 1px solid var(--border); border-radius: 999px;
+    font-size: 12.5px; font-weight: 600; line-height: 1.4; cursor: pointer;
+}
+.gj-btn:hover { color: var(--primary); border-color: var(--primary); }
+.gj-badge { min-width: 18px; padding: 0 5px; border-radius: 999px; background: #ecfdf5; color: #047857; font-size: 11.5px; text-align: center; }
+.gj-badge:empty { display: none; }
+.gj-btn.bad .gj-badge { background: #fee2e2; color: #b91c1c; }
+
+@keyframes gj-flash { 0%, 55% { box-shadow: inset 0 0 0 2px #ea580c; } 100% { box-shadow: inset 0 0 0 2px transparent; } }
+.schedule-table .gj-flash { animation: gj-flash 1.8s ease-out; }
+
+.pa-field { display: block; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.pa-field input { display: block; width: 100%; margin-top: 3px; font-weight: 400; }
+.pa-card { width: 480px; }
+.pa-card.pa-wide { width: 940px; }
+.pa-card .sw-foot { flex-wrap: wrap; }
+.pa-what { margin: 0 0 4px; font-size: 14px; }
+.pa-note { margin: 10px 0 0; font-size: 12.5px; color: var(--text-muted); }
+.pa-box { margin-top: 10px; padding: 9px 11px; border: 1px solid; border-radius: var(--radius-sm); font-size: 14px; }
+.pa-box b { display: flex; align-items: center; gap: 6px; }
+.pa-box .ic { width: 16px; height: 16px; flex: 0 0 auto; }
+.pa-box p { margin: 5px 0 0; font-size: 13px; color: var(--text); }
+.pa-box.bad { background: #fef2f2; border-color: #fca5a5; color: #b91c1c; }
+.pa-box.warn { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
+.pa-box.ok { background: #ecfdf5; border-color: #6ee7b7; color: #047857; }
+.pa-days { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 6px; }
+.pa-day { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text); }
+
+/* จอแคบ: ไม่มีที่พอสำหรับปุ่มกลุ่มต่อท้ายแท็บ — รายการปัญหายังพาไปหากลุ่มได้ */
+@media (max-width: 1000px) { .group-jump { display: none; } }
+/* มือถือมีปุ่มปัญหาเพิ่มมา แถบล้นจอ — เปลี่ยนรหัสใช้นาน ๆ ครั้ง ไปทำบนคอมได้ */
+@media (max-width: 680px) {
+    .role-admin #changePassBtn { display: none; }
+    .role-admin .month-arrow { display: none; }   /* ปุ่มเพิ่มมาอีก 2 ตัว · เลือกเดือนจากรายการแทนได้ */
+    .role-admin .month-nav #yearInput { width: 48px; padding-left: 5px; padding-right: 3px; }
+    .role-admin .app-bar-actions #undoBtn { font-size: 0; padding: 0; min-width: 32px; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9px; }
+    .prob-pop { position: fixed; left: 8px; right: 8px; top: calc(var(--appbar-h, 80px) + 4px); width: auto; }   /* ยึดกับปุ่มแล้วล้นซ้ายจอ */
+    /* สถานะปกติไม่กินที่บนมือถือ (จุดบนปุ่มบันทึกบอกอยู่แล้ว) · ผลของการกดบันทึกค่อยโผล่เป็นแถบแล้วจางเอง */
+    .role-admin #publishStatus.state { display: none; }
+    .role-admin #publishStatus.ok:not(.state) { animation: rfr-done 3s ease-in forwards; }
+}
+
+/* ---- ค้นหาบุคลากร · สรุปเวรรายคน · ไฮไลต์แถว/คอลัมน์ · โฟกัสคีย์บอร์ด ---- */
+.staff-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.staff-filter input[type="search"] { flex: 0 1 240px; min-width: 0; padding: 6px 10px; font-size: 13.5px; }
+.staff-filter select { flex: 0 1 220px; min-width: 0; padding: 6px 10px; font-size: 13.5px; }
+.ss-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ss-table th, .ss-table td { border-bottom: 1px solid var(--border); padding: 4px 6px; text-align: center; }
+.ss-table th { color: var(--primary); }
+.ss-table .nm { text-align: left; }
+.ss-table tfoot td { border-top: 2px solid var(--border); border-bottom: none; color: var(--text-muted); font-size: 12px; }
+.mk-more { display: block; background: none; border: none; padding: 1px 0 0; color: var(--primary); font-size: 11.5px; cursor: pointer; text-decoration: underline; }
+.mk-gear .ic { width: 15px; height: 15px; }
+.schedule-table tbody tr:hover > td.cell,
+.schedule-table tbody tr:hover > .staff-col { box-shadow: inset 0 0 0 999px rgba(20, 184, 166, .07); }
+.schedule-table .col-hl { box-shadow: inset 0 0 0 999px rgba(20, 184, 166, .09); }
+.schedule-table tr:hover > td.cell.pinned, .schedule-table .cell.pinned.col-hl { box-shadow: inset 0 0 0 2px var(--primary), inset 0 0 0 999px rgba(20, 184, 166, .09); }
+.cell:focus { outline: none; }
+.cell:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+#undoBtn[disabled] { opacity: .45; cursor: not-allowed; }
+/* เดือนมีผลเฉพาะตารางเวร วันลา สรุปเวร — ซ่อนแบบคงที่ไว้ แถบจะได้ไม่ขยับตอนสลับแท็บ */
+body[data-tab="staff"] .month-nav, body[data-tab="markers"] .month-nav { visibility: hidden; }
+/* จอเล็กกว่า 1200: ปุ่มที่ไม่ใช่งานหลักเหลือไอคอน ให้ข้อความ "ยังไม่บันทึก" มีที่พอแสดง (เดิมถูกบีบเหลือ 20px) */
+@media (min-width: 681px) and (max-width: 1200px) {
+    .role-admin .app-bar-actions #undoBtn, .role-admin .app-bar-actions #logoutBtn { font-size: 0; padding: 7px 9px; }
 }

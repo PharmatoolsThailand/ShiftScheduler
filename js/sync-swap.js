@@ -28,10 +28,10 @@ const SwapSync = {
     },
 
     // ---- ส่ง ----
-    rows(ym) {
+    rows(ym, includeMe) {
         const me = App.session.staffId;
         const ids = App.swapDirtyIds(ym);
-        if (ids.indexOf(me) < 0) ids.push(me);
+        if (includeMe && ids.indexOf(me) < 0) ids.push(me);
         const board = (App.data.staffBoard || {})[ym] || {};
         const atMap = (App.data.swapAt || {})[ym] || {};
         const pubOf = (App.data.publishedPos || {})[ym] || {};
@@ -39,7 +39,8 @@ const SwapSync = {
             const st = App.data.staff.find(s => s.id === id);
             // แลกข้ามกลุ่ม: แต่ละแถวเทียบกับรอบเผยแพร่ของกลุ่มตัวเอง (ส่งของเราไปทุกแถว = ติด stale ทั้งชุด)
             return {
-                staffId: id, cells: board[id] || {}, baseAt: atMap[id] || 0,
+                // สำเนา: แก้ต่อระหว่างรอคำตอบได้ ต้องเทียบได้ว่าสิ่งที่ส่งไปต่างจากบนจอไหม
+                staffId: id, cells: JSON.parse(JSON.stringify(board[id] || {})), baseAt: atMap[id] || 0,
                 name: st ? st.name : '', pubAt: String(pubOf[st && st.pos] || '')
             };
         });
@@ -52,10 +53,30 @@ const SwapSync = {
     },
     fetch() { return Auth.fetchPublished().then(d => d || null, () => null); },
 
+    // ทุกเดือนที่มีงานค้าง: สลับเดือนก่อนกดบันทึกก็ได้ · x ของดึกวันที่ 1 อยู่บนเดือนก่อน
     async push() {
-        const ym = App.currentKey();
-        let rows = this.rows(ym);
-        if (!rows.length) return;
+        const cur = App.currentKey();
+        const months = App.swapDirtyMonths().filter(ym => ym !== cur).concat(cur);
+        const people = new Set();
+        for (const ym of months) {
+            const ids = await this.pushMonth(ym, ym === cur);
+            if (ids === null) return;
+            ids.forEach(id => people.add(id));
+        }
+        const left = App.swapDirtyMonths().length > 0;
+        Auth._unsavedSwap = left || BoSync.hasDirty();
+        if (left) { UI.setSwapStatus('● บันทึกแล้ว แต่มีที่แก้เพิ่มระหว่างรอ — กดบันทึกอีกครั้ง', 'warn'); return; }
+        SwapUI.justAdded = {};
+        UI.setSwapStatus(people.size > 1 ? `บันทึกการแลกเวรของ ${people.size} คนแล้ว ✓` : 'บันทึกการแลกเวรแล้ว ✓', 'ok');
+    },
+
+    // คืน id คนที่บันทึก · null = ล้มเหลว (แจ้งสถานะแล้ว)
+    async pushMonth(ym, includeMe) {
+        const all = this.rows(ym, includeMe);
+        const drop = all.filter(r => !r.pubAt);   // กลุ่ม/เดือนที่ยังไม่เผยแพร่ server ปฏิเสธทั้งชุด — ไม่มีตารางให้บันทึกทับ
+        if (drop.length) App.swapSettle(ym, drop, []);
+        let rows = all.filter(r => r.pubAt);
+        if (!rows.length) return [];
         let json = await this.send(ym, rows);
 
         // เน็ต/ฝั่ง Google สะดุด (ไม่ใช่การปฏิเสธ) → ลองใหม่ให้เลย · ยิงซ้ำไม่ทำข้อมูลเพี้ยน เพราะเนื้อหาเหมือนเดิม
@@ -66,17 +87,18 @@ const SwapSync = {
         }
         if (!json.ok && json.code === 'stale') {
             const r = await this.rebase(ym, rows);
-            if (r.msg) return this.fail(r.msg, r.lost);
+            if (r.msg) { this.fail(r.msg, r.lost); return null; }
             if (r.rows) { rows = r.rows; json = await this.send(ym, rows); }
         }
         if (!json.ok && json.code === 'conflict') {
             const r = await this.merge(ym, rows);
             if (r.saved) return this.done(ym, rows, r.at);
-            if (r.msg) return this.fail(r.msg);
+            if (r.msg) { this.fail(r.msg); return null; }
             if (r.rows) { rows = r.rows; json = await this.send(ym, rows); }
         }
         if (json.ok) return this.done(ym, rows, Date.parse(json.at || '') || Date.now());
         this.fail('บันทึกไม่สำเร็จ: ' + json.error + (json.code ? '' : ' — กดบันทึกอีกครั้ง') + this.hint(rows, json));
+        return null;
     },
 
     // แลกข้ามกลุ่มแล้วยังติด stale ซ้ำ = backend ยังเป็นเวอร์ชันก่อน (เทียบรอบเผยแพร่ด้วยค่าเดียว)
@@ -97,11 +119,51 @@ const SwapSync = {
         const root = App.data.swapAt || (App.data.swapAt = {});
         const m = root[ym] || (root[ym] = {});
         rows.forEach(r => { m[r.staffId] = wrote; });   // เวลาที่ชีตเขียนจริง = baseAt ครั้งต่อไป
-        Auth._unsavedSwap = false;
-        App.swapDirtyClear(ym);
-        App.swapBaseClear(ym);
-        SwapUI.justAdded = {};
-        UI.setSwapStatus(rows.length > 1 ? `บันทึกการแลกเวรของ ${rows.length} คนแล้ว ✓` : 'บันทึกการแลกเวรแล้ว ✓', 'ok');
+        const board = (App.data.staffBoard || {})[ym] || {};
+        const changed = rows.filter(r => !this.same(board[r.staffId], r.cells)).map(r => r.staffId);
+        App.swapSettle(ym, rows, changed);
+        return rows.map(r => r.staffId);
+    },
+
+    // ---- รับข้อมูลใหม่จากชีตโดยไม่ทิ้งงานที่ยังไม่บันทึก ----
+    // loadFrom สร้างตารางบุคลากรใหม่และล้างรายการค้างทั้งหมด จึงต้องเก็บก่อนแล้ววางกลับ
+    dirtySnapshot() {
+        const pub = App.data.publishedSchedules || {}, board = App.data.staffBoard || {};
+        const out = [];
+        App.swapDirtyMonths().forEach(ym => App.swapDirtyIds(ym).forEach(id => {
+            out.push({
+                ym, id,
+                cells: JSON.parse(JSON.stringify((board[ym] || {})[id] || {})),
+                base: JSON.parse(JSON.stringify(App.swapBaseOf(ym, id) || (pub[ym] || {})[id] || {})),
+                pub: JSON.parse(JSON.stringify((pub[ym] || {})[id] || {}))
+            });
+        }));
+        return out;
+    },
+    // วางเฉพาะวันที่เราแก้ลงบนตารางล่าสุด · ต้นฉบับเปลี่ยน (เผยแพร่ใหม่) หรือวันนั้นมีคนแลกไปก่อน = ไม่วางทับ แจ้งจำนวนกลับ
+    reapply(list, data) {
+        const res = { kept: 0, lost: 0, clash: 0 };
+        list.forEach(x => {
+            const newPub = ((data.publishedSchedules || {})[x.ym] || {})[x.id] || {};
+            if (!this.same(x.pub, newPub)) { res.lost++; return; }
+            const ov = (data.swapOverlay || {})[x.ym] || {};
+            const srv = (x.id in ov) ? (ov[x.id] || {}) : newPub;
+            if (this.same(srv, x.cells)) return;
+            const mine = this.changedDays(x.base, x.cells), theirs = this.changedDays(x.base, srv);
+            const merged = this.norm(srv), mineN = this.norm(x.cells);
+            mine.forEach(d => {
+                if (theirs.indexOf(d) >= 0) { res.clash++; return; }
+                if (mineN[d]) merged[d] = mineN[d]; else delete merged[d];
+            });
+            App.putSwapCells(x.ym, x.id, merged);
+            res.kept++;
+        });
+        return res;
+    },
+    loadKeepingOthers(data, ym) {
+        const others = this.dirtySnapshot().filter(x => x.ym !== ym);
+        App.loadFrom(data);
+        this.reapply(others, data);
     },
 
     // ---- admin เผยแพร่ใหม่ระหว่างที่เราแก้ ----
@@ -113,7 +175,7 @@ const SwapSync = {
         const newPub = (data.publishedSchedules || {})[ym] || {};
         const moved = rows.filter(r => !this.same(oldPub[r.staffId], newPub[r.staffId]));
         const keep = rows.map(r => ({ id: r.staffId, cells: r.cells }));
-        App.loadFrom(data);
+        this.loadKeepingOthers(data, ym);
         if (moved.length) {
             UI.render();
             return {
@@ -140,7 +202,7 @@ const SwapSync = {
         if (rows.every(r => this.same(srvOf(r.staffId), r.cells))) {
             const at = (data.swapAt || {})[ym] || {};
             const wrote = rows.reduce((mx, r) => Math.max(mx, at[r.staffId] || 0), 0);
-            App.loadFrom(data);
+            this.loadKeepingOthers(data, ym);
             UI.render();
             return { saved: true, at: wrote || Date.now() };
         }
@@ -162,7 +224,7 @@ const SwapSync = {
             mine.forEach(d => { if (mineN[d]) merged[d] = mineN[d]; else delete merged[d]; });
             plan.push({ id: r.staffId, cells: merged });
         }
-        App.loadFrom(data);
+        this.loadKeepingOthers(data, ym);
         plan.forEach(p => App.putSwapCells(ym, p.id, p.cells));
         UI.render();
         return { rows: this.rows(ym) };

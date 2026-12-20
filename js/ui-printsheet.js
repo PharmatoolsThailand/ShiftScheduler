@@ -19,8 +19,8 @@ const PrintSheet = {
         return n >= 5 ? ' s3' : n >= 3 ? ' s2' : '';
     },
 
-    markHtml(id) {
-        const m = App.getMarker(id);
+    markHtml(id, bo) {
+        const m = bo ? App.getBoMarker(id) : App.getMarker(id);
         if (!m) return '';
         const t = UI.esc(m.text || '');
         if (m.deco === 'circle') return `<span class="d-cir">${t}</span>`;
@@ -30,6 +30,7 @@ const PrintSheet = {
     },
 
     build(posId) {
+        const bo = UI.boardMode === 'bo';
         const pos = App.getPosition(posId) || { name: '' };
         const { year, month, unit } = App.data;
         const days = Schedule.daysInMonth(year, month);
@@ -57,24 +58,25 @@ const PrintSheet = {
         const rows = staff.map((s, i) => {
             const leave = App.getLeave(ymKey, s.id) || [];
             const cells = info.map(it => {
-                const ids = UI.sortMarkIds(App.getCell(s.id, it.d) || [], it.cat);
-                const txt = ids.map(id => (App.getMarker(id) || {}).text || '').join(' ');
-                const inner = ids.map(id => this.markHtml(id)).join(' ');
+                const ids = bo ? App.getBoCell(ymKey, s.id, it.d) : UI.sortMarkIds(App.getCell(s.id, it.d) || [], it.cat);
+                const txt = ids.map(id => ((bo ? App.getBoMarker(id) : App.getMarker(id)) || {}).text || '').join(' ');
+                const inner = ids.map(id => this.markHtml(id, bo)).join(' ');
                 const cls = 'dy' + (it.off ? ' off' : '') + (leave.includes(it.d) ? ' lv' : '') + this.cellClass(txt);
                 return `<td class="${cls}">${inner || (leave.includes(it.d) ? '<i>ลา</i>' : '')}</td>`;
             }).join('');
-            const sum = Schedule.staffSummary(s.id)._work || '';
+            const sum = bo ? (info.filter(it => App.getBoCell(ymKey, s.id, it.d).length).length || '') : (Schedule.staffSummary(s.id)._work || '');
             return `<tr><td class="ix">${i + 1}</td><td class="nm">${UI.esc(s.name)}</td>${cells}<td class="sm">${sum}</td></tr>`;
         }).join('');
 
         // ลงให้ครบทุกเครื่องหมายของกลุ่ม — ตัวไหนไม่ได้ตั้งคำอธิบายไว้ ก็ขึ้นเฉพาะสัญลักษณ์
-        const legend = Schedule.markersForPos(posId)
-            .map(m => `<span><i>${this.markHtml(m.id)}</i>${m.label ? ' = ' + UI.esc(m.label) : ''}</span>`).join('');
+        const legendMarks = bo ? (App.data.boMarkers || []).filter(m => App.boMarkerInPos(m, posId)) : Schedule.markersForPos(posId);
+        const legend = legendMarks
+            .map(m => `<span><i>${this.markHtml(m.id, bo)}</i>${m.label ? ' = ' + UI.esc(m.label) : ''}</span>`).join('');
 
         return `<div class="sch-sheet" style="--rowh:${rowh.toFixed(2)}mm; --fs:${fs.toFixed(1)}pt; --dayw:${dayW.toFixed(2)}mm">
             <div class="sch-head">
                 ${unit ? `<div class="sch-h0">${UI.esc(unit)}</div>` : ''}
-                <div class="sch-h1">ตารางปฏิบัติงาน ${UI.esc(pos.name)}</div>
+                <div class="sch-h1">${bo ? 'ตารางเวร Back Office' : 'ตารางปฏิบัติงาน'} ${UI.esc(pos.name)}</div>
                 <div class="sch-h2">ประจำเดือน${Schedule.MONTH_NAMES[month - 1]} ${year}</div>
             </div>
             <table class="sch-table">
@@ -93,10 +95,10 @@ const PrintSheet = {
         </div>`;
     },
 
-    // กด Ctrl+P / เมนูพิมพ์ของเบราว์เซอร์ — ให้ได้ใบเดียวกันกับปุ่ม 🖨 (ทุกกลุ่ม กลุ่มละแผ่น)
+    // กด Ctrl+P / เมนูพิมพ์ของเบราว์เซอร์ — ให้ได้ใบเดียวกันกับปุ่ม (ทุกกลุ่ม กลุ่มละแผ่น)
     hookBrowserPrint() {
         window.addEventListener('beforeprint', () => {
-            if (document.body.classList.contains('printing-sheet')) return;    // มาจากปุ่ม 🖨 — เตรียมไว้แล้ว
+            if (document.body.classList.contains('printing-sheet')) return;    // มาจากปุ่ม — เตรียมไว้แล้ว
             if (document.body.classList.contains('printing-paper')) return;    // กำลังพิมพ์ใบสรุปเวร
             const panel = document.querySelector('.tab-panel[data-panel="schedule"]');
             if (!panel || !panel.classList.contains('active')) return;

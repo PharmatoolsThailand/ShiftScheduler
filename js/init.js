@@ -1,30 +1,37 @@
 // Bootstrap + event binding
 (function () {
     App.loadSession();
+    if (App.isReport()) App.logout();   // session ของหน้าสรุปเวร (report.html) ใช้กับหน้านี้ไม่ได้ · ต้องล้างก่อน applyRole
     App.load();
     Auth.initUrl();
     UI.render();
     Auth.applyRole();
     Auth.showLastFetch();
     // staff ที่ login ค้างไว้ต้องได้ตาราง/เวลาเผยแพร่ล่าสุดทุกครั้งที่เปิดหน้า ไม่งั้นแลกเวรโดน server ปฏิเสธว่าเป็นตารางรอบเก่า
-    if (App.isStaff() && Auth.validUrl()) Auth.refresh();
+    Auth._unsavedSwap = App.isStaff() && (App.swapDirtyMonths().length > 0 || BoSync.hasDirty());
+    if (App.isStaff() && Auth.validUrl()) Auth.refresh({ auto: true });
 
     // ปิดหน้า/รีเฟรชทิ้งการแลกที่ยังไม่บันทึก → เตือนก่อน (ดึงข้อมูลใหม่จะสร้างตารางจากชีต งานในเครื่องหาย)
     window.addEventListener('beforeunload', e => {
         if (App.isStaff() && Auth._unsavedSwap) { e.preventDefault(); e.returnValue = ''; }
     });
 
-    // no auto-sync: local edits save to this browser only — admin pushes to the Sheet manually (💾 บันทึก / 🌐 เผยแพร่ per group)
+    // no auto-sync: local edits save to this browser only — admin pushes to the Sheet manually (บันทึก / เผยแพร่ per group)
 
     // --- Auth / role controls ---
     function submitAdminLogin() {
         const inp = UI.el('adminPass'), msg = UI.el('loginMsg');
         const entered = inp.value, stored = Auth.storedAdminPass();
         if (!stored) {
+            if (!Auth.canFirstSetup()) {
+                msg.textContent = Auth.gateWaitMsg();
+                if (Auth.gateState === 'failed') Auth.loadGatePreview();
+                return;
+            }
             if (!entered) { msg.textContent = 'ครั้งแรก: ตั้งรหัส Admin ก่อนเข้าใช้'; return; }
             inp.value = '';
             Auth.loginAdmin();
-            App.setAdminPass(entered);   // stored locally; synced to Sheet on the next manual 💾 บันทึก / 🌐 เผยแพร่
+            App.setAdminPass(entered);   // stored locally; synced to Sheet on the next manual บันทึก / เผยแพร่
         } else if (App.checkAdminPass(entered, stored)) {
             inp.value = '';
             Auth.loginAdmin();
@@ -37,10 +44,13 @@
     UI.el('loginStaffBtn').addEventListener('click', () => Auth.loginStaff());
     UI.el('loginPos').addEventListener('change', () => { Auth.gatePick.pos = UI.el('loginPos').value; Auth.fillGateNames(); });
     UI.el('loginName').addEventListener('change', () => { Auth.gatePick.name = UI.el('loginName').value; });
-    if (App.isReport()) App.logout();   // session ของหน้าสรุปเวร (report.html) ใช้กับหน้านี้ไม่ได้
     UI.syncAppBarHeight();
     window.addEventListener('resize', () => UI.syncAppBarHeight());
     FloatHead.init();
+    AdminBar.init();
+    AdminBar.render();
+    Keys.init();
+    Undo.render();
     PrintSheet.hookBrowserPrint();
     UI.el('logoutBtn').addEventListener('click', () => Auth.logout());
     UI.el('refreshBtn').addEventListener('click', () => Auth.refresh());
@@ -60,6 +70,7 @@
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const tab = btn.dataset.tab;
+            UI.rememberTab(tab);
             document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
             document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === tab));
             if (tab === 'schedule') UI.renderScheduleTab();
@@ -87,7 +98,6 @@
 
     // --- Randomize popup ---
     UI.el('randomCancel').addEventListener('click', () => UI.closeRandomModal());
-    UI.el('randomModal').addEventListener('click', e => { if (e.target.id === 'randomModal') UI.closeRandomModal(); });
     UI.el('randomPickOwn').addEventListener('change', e => {
         const chk = e.target.closest('.pickown-chk');
         if (!chk) return;
@@ -108,9 +118,16 @@
         if (dow) App.toggleDayBan(UI.editingCapStaff, dow.dataset.marker, parseInt(dow.dataset.dow, 10), dow.checked);
     });
     UI.el('capClose').addEventListener('click', () => UI.closeCapModal());
-    UI.el('capModal').addEventListener('click', e => { if (e.target.id === 'capModal') UI.closeCapModal(); });
-    UI.el('randomRun').addEventListener('click', () => {
-        if (!confirm('สุ่มเวรเดือนนี้? เวรของคนที่ถูกสุ่มจะถูกล้างแล้วสุ่มใหม่\n(คนเลือกเอง/ลาศึกษา ไม่ถูกแตะ)')) return;
+    UI.el('randomRun').addEventListener('click', async () => {
+        const one = UI.randomPosId ? App.getPosition(UI.randomPosId) : null;
+        const sure = await Dialog.confirm({
+            title: 'สุ่มเวรทับร่างนี้',
+            html: `<p class="pa-what">ทับ <b>ร่าง ${one ? App.activeDraftNum(one.id) : 'ที่เลือกอยู่'}</b>${one ? ' ของ ' + UI.esc(one.name) : ' ของทุกกลุ่ม'} · ${UI.monthTitle()}</p>
+                <p class="pa-note">เวรของคนที่ถูกสุ่มจะถูกล้าง · เวรที่ปักหมุด คนเลือกเอง และคนไม่ลงเวรไม่ถูกแตะ · ร่างอื่นไม่เปลี่ยน · กดย้อนกลับได้</p>`,
+            ok: 'สุ่มทับ'
+        });
+        if (!sure) return;
+        Undo.mark('สุ่มเวร' + (one ? ' ' + one.name : ''));
         let filled = 0, total = 0, doubles = 0, nightViol = 0, aftViol = 0, consecViol = 0; const unfilled = [], broken = [], errs = [];
         const positions = UI.randomPosId ? App.data.positions.filter(p => p.id === UI.randomPosId) : App.data.positions;
         positions.forEach(p => {
@@ -125,16 +142,17 @@
         if (total === 0) { el.textContent = 'สุ่มไม่ได้ — ' + (errs.join(' · ') || 'ไม่มีข้อมูล'); el.className = 'random-result err'; return; }
         let msg = '✓ เติม ' + filled + '/' + total + ' ช่อง';
         if (doubles) msg += ' · ขึ้นคู่ ' + doubles + ' ช่อง';
-        if (nightViol) msg += ' · ดึกติดกัน<5วัน ' + nightViol;
+        if (nightViol) msg += ' · ดึกห่างแค่ขั้นต่ำ ' + nightViol + ' ครั้ง';
         if (aftViol) msg += ' · บ่ายกระจุก ' + aftViol;
-        if (consecViol) msg += ' · ทำงานเกิน ' + Randomizer.MAX_CONSEC + 'วันติด ' + consecViol + ' จุด';
+        if (consecViol) msg += ' · ทำงานติดกันเกินกำหนด ' + consecViol + ' จุด';
         if (unfilled.length) msg += ' · เว้น ' + unfilled.length + ' (คนไม่พอจริง)';
         if (broken.length) {
             const by = {};
             broken.forEach(b => { const n = (App.data.staff.find(s => s.id === b.staffId) || {}).name || '?'; (by[n] = by[n] || []).push(b.day); });
             msg += ' · ดึงคนลามาลง: ' + Object.keys(by).map(n => n + ' (วัน ' + by[n].sort((a, c) => a - c).join(',') + ')').join(' · ');
         }
-        el.textContent = msg; el.className = 'random-result ' + (unfilled.length || broken.length ? 'warn' : 'ok');
+        const kept = Randomizer.keptManual(positions.map(p => p.id));
+        el.textContent = msg + (kept ? '\n' + kept : ''); el.className = 'random-result ' + (unfilled.length || broken.length ? 'warn' : 'ok');
     });
 
     // --- Leave tab ---
@@ -148,7 +166,7 @@
         const ed = e.target.closest('.leave-edit');
         if (ed) { UI.openLeaveModal(ed.dataset.id); return; }
         const cl = e.target.closest('.leave-clear');
-        if (cl) { App.clearLeave(App.currentKey(), cl.dataset.id); UI.renderLeaveTab(); UI.renderScheduleTab(); return; }
+        if (cl) { Undo.mark('ลบคนลา'); App.clearLeave(App.currentKey(), cl.dataset.id); UI.renderLeaveTab(); UI.renderScheduleTab(); return; }
     });
 
     // --- Schedule container: cell popover + staff actions (delegated) ---
@@ -175,11 +193,22 @@
         if (pc) {
             e.stopPropagation();
             const pos = App.getPosition(pc.dataset.pos);
-            if (pos && confirm(`ล้างเวรเดือนนี้ของ "${pos.name}" ทั้งหมด? (รายชื่อยังอยู่)`)) { App.clearMonthPos(pc.dataset.pos); UI.renderScheduleTab(); }
+            if (!pos) return;
+            Dialog.confirm({
+                title: `ล้างเวร ${UI.esc(pos.name)}`,
+                html: `<p class="pa-what">ล้างเวรของ <b>ร่าง ${App.activeDraftNum(pos.id)}</b> เดือน ${UI.monthTitle()} ทั้งหมด (รายชื่อยังอยู่) · กดย้อนกลับได้</p>`,
+                ok: 'ล้างเวรร่างนี้',
+                danger: true
+            }).then(sure => {
+                if (!sure) return;
+                Undo.mark('ล้างเวร ' + pos.name);
+                App.clearMonthPos(pos.id);
+                UI.renderScheduleTab();
+            });
             return;
         }
-        const psv = e.target.closest('.pos-save');
-        if (psv) { e.stopPropagation(); Auth.saveGroup(psv.dataset.pos); return; }
+        const ps = e.target.closest('.pos-summary');
+        if (ps) { e.stopPropagation(); AdminBar.openStaffSummary(ps.dataset.pos); return; }
         const pub = e.target.closest('.pos-publish');
         if (pub) { e.stopPropagation(); Auth.publishPos(pub.dataset.pos); return; }
         const unpub = e.target.closest('.pos-unpublish');
@@ -226,17 +255,16 @@
     UI.el('leaveDays').addEventListener('click', e => {
         const b = e.target.closest('.leave-day');
         if (!b || !UI.editingLeaveStaff) return;
+        Undo.mark('แก้วันลา');
         App.toggleLeave(App.currentKey(), UI.editingLeaveStaff, parseInt(b.dataset.day, 10));
         UI.renderLeaveDays();
     });
     UI.el('leaveModalClose').addEventListener('click', () => UI.closeLeaveModal());
-    UI.el('leaveModal').addEventListener('click', e => { if (e.target.id === 'leaveModal') UI.closeLeaveModal(); });
 
     // --- Holiday popup ---
     UI.el('holModalSave').addEventListener('click', () => UI.saveHolidayModal());
     UI.el('holModalDelete').addEventListener('click', () => UI.deleteHolidayModal());
     UI.el('holModalCancel').addEventListener('click', () => UI.closeHolidayModal());
-    UI.el('holidayModal').addEventListener('click', e => { if (e.target.id === 'holidayModal') UI.closeHolidayModal(); });
     UI.el('holModalName').addEventListener('keydown', e => { if (e.key === 'Enter') UI.saveHolidayModal(); });
 
     container.addEventListener('dblclick', e => {
@@ -244,11 +272,17 @@
         if (!row || !e.target.closest('.staff-col')) return;
         const s = App.data.staff.find(x => x.id === row.dataset.staff);
         if (!s) return;
-        const name = prompt('ชื่อ-สกุล:', s.name);
-        if (name === null) return;
-        const role = prompt('ตำแหน่ง (เว้นว่างได้):', s.role || '');
-        App.renameStaff(s.id, name || s.name, role === null ? s.role : role);
-        UI.render();
+        if (!App.isAdmin()) return;
+        Dialog.prompt({
+            title: 'แก้ชื่อบุคลากร',
+            fields: [{ label: 'ชื่อ-สกุล', value: s.name }, { label: 'ตำแหน่ง (เว้นว่างได้)', value: s.role || '' }],
+            ok: 'บันทึกชื่อ'
+        }).then(v => {
+            if (!v) return;
+            Undo.mark('แก้ชื่อ ' + s.name);
+            App.renameStaff(s.id, v[0] || s.name, v[1]);
+            UI.render();
+        });
     });
 
     // --- Staff editor tab ---
@@ -262,12 +296,23 @@
         if (inp) inp.focus();
     }
     UI.el('addRowBtn').addEventListener('click', addRow);
+    UI.el('staffSearch').addEventListener('input', e => { UI.staffFilter.q = e.target.value; UI.applyStaffFilter(); });
+    UI.el('staffGroupFilter').addEventListener('change', e => { UI.staffFilter.pos = e.target.value; UI.applyStaffFilter(); });
     UI.el('clearStaffBtn').addEventListener('click', () => {
         if (!App.data.staff.length) return;
-        if (confirm('ลบรายชื่อบุคลากรทั้งหมด และตารางเวรทุกเดือน?')) {
+        Dialog.confirm({
+            title: 'ลบรายชื่อบุคลากรทั้งหมด',
+            html: `<div class="pa-box bad"><b>${UI.ic('alert')} รายชื่อ ${App.data.staff.length} คน และร่างตารางเวรทุกเดือนจะหาย</b></div>
+                <p class="pa-note">กดย้อนกลับได้จนกว่าจะรีเฟรชหน้า</p>`,
+            ok: 'ลบทั้งหมด',
+            cancel: 'ไม่ลบ',
+            danger: true
+        }).then(sure => {
+            if (!sure) return;
+            Undo.mark('ลบรายชื่อทั้งหมด');
             App.clearAllStaff();
             UI.render();
-        }
+        });
     });
 
     staffTable.addEventListener('input', e => {
@@ -321,9 +366,7 @@
         if (cap) { UI.openCapModal(cap.dataset.id); return; }
         const del = e.target.closest('.del-staff');
         if (!del) return;
-        App.removeStaff(del.dataset.id);
-        UI.renderStaffEditor();
-        UI.renderScheduleTab();
+        AdminBar.confirmRemoveStaff(del.dataset.id);
     });
     staffTable.addEventListener('paste', e => {
         const text = (e.clipboardData || window.clipboardData).getData('text');
@@ -348,24 +391,27 @@
         UI.renderScheduleTab();
         UI.renderStaffEditor();
         UI.renderMarkerSettings();
-    });
-    positionsList.addEventListener('change', e => {
-        const sel = e.target.closest('.pos-pairmode-sel');
-        if (!sel) return;
-        const p = App.getPosition(sel.closest('.pos-row').dataset.id);
-        if (p) { p.matchPair = sel.value === 'match'; p.noPair = sel.value === 'no'; App.save(); }
+        UI.renderRandomRules();
     });
     positionsList.addEventListener('click', e => {
         const del = e.target.closest('.del-pos');
         if (!del || del.disabled) return;
         const p = App.getPosition(del.dataset.id);
-        if (p && confirm(`ลบตำแหน่ง "${p.name}"? บุคลากร/เครื่องหมายของตำแหน่งนี้จะย้ายไปตำแหน่งแรก`)) {
-            App.removePosition(del.dataset.id);
+        if (!p) return;
+        Dialog.confirm({
+            title: `ลบกลุ่มงาน ${UI.esc(p.name)}`,
+            html: '<p class="pa-what">บุคลากรและเครื่องหมายของกลุ่มงานนี้จะย้ายไปกลุ่มงานแรก</p>',
+            ok: 'ลบกลุ่มงาน',
+            danger: true
+        }).then(sure => {
+            if (!sure) return;
+            Undo.mark('ลบกลุ่มงาน ' + p.name);
+            App.removePosition(p.id);
             UI.render();
-        }
+        });
     });
     UI.el('addPositionBtn').addEventListener('click', () => {
-        const id = App.addPosition('ตำแหน่งใหม่');
+        const id = App.addPosition('กลุ่มงานใหม่');
         UI.render();
         const inp = document.querySelector(`#positionsList .pos-row[data-id="${id}"] .pos-inp`);
         if (inp) { inp.focus(); inp.select(); }
@@ -389,11 +435,19 @@
         const del = e.target.closest('.del-wp');
         if (!del) return;
         const w = App.getWorkplace(del.dataset.id);
-        if (w && confirm(`ลบสถานที่ "${w.name}"? เจ้าหน้าที่ที่สังกัดจะถูกตั้งเป็น “—”`)) {
-            App.removeWorkplace(del.dataset.id);
+        if (!w) return;
+        Dialog.confirm({
+            title: `ลบสถานที่ ${UI.esc(w.name)}`,
+            html: '<p class="pa-what">เจ้าหน้าที่ที่สังกัดสถานที่นี้จะถูกตั้งเป็น “—”</p>',
+            ok: 'ลบสถานที่',
+            danger: true
+        }).then(sure => {
+            if (!sure) return;
+            Undo.mark('ลบสถานที่ ' + w.name);
+            App.removeWorkplace(w.id);
             UI.renderWorkplaces();
             UI.renderStaffEditor();
-        }
+        });
     });
     UI.el('addWorkplaceBtn').addEventListener('click', () => {
         const id = App.addWorkplace('สถานที่ใหม่');
@@ -413,13 +467,14 @@
         const val = f === 'boundary' ? Math.min(28, Math.max(1, parseInt(inp.value, 10) || 15)) : inp.value;
         App.updateSplit(id, { [f]: val });
         UI.renderSplits();
+        UI.renderMarkerSettings();   // ติ๊ก "สุ่ม" ขึ้นกับโหมดของเวรแชร์
         UI.renderScheduleTab();
     });
     splitsList.addEventListener('click', e => {
         const swap = e.target.closest('.swap-split');
         if (swap) { App.toggleSplitFlip(App.currentKey(), swap.dataset.id); UI.renderSplits(); UI.renderScheduleTab(); return; }
         const del = e.target.closest('.del-split');
-        if (del) { App.removeSplit(del.dataset.id); UI.renderSplits(); UI.renderScheduleTab(); }
+        if (del) { App.removeSplit(del.dataset.id); UI.renderSplits(); UI.renderMarkerSettings(); UI.renderScheduleTab(); }
     });
     UI.el('addSplitBtn').addEventListener('click', () => { App.addSplit(); UI.renderSplits(); });
 
@@ -436,6 +491,7 @@
         const rnd = e.target.closest('.mk-random');
         if (rnd) {
             App.updateMarker(rnd.closest('tr').dataset.id, { noRandom: !rnd.checked });   // ติ๊ก=สุ่มให้ · เอาออก=ไม่สุ่ม (ยังเตือนถ้าขาด)
+            UI.renderSplits();
             return;
         }
         const dow = e.target.closest('.mk-dow');
@@ -461,13 +517,26 @@
     markerTable.addEventListener('input', onMarkerEdit);
     markerTable.addEventListener('change', onMarkerEdit);
     markerTable.addEventListener('click', e => {
+        const more = e.target.closest('.mk-more');
+        if (more) { UI.mkOpen[more.dataset.id] = !UI.mkOpen[more.dataset.id]; UI.renderMarkerSettings(); return; }
         const del = e.target.closest('.del-marker');
         if (!del) return;
         const m = App.getMarker(del.dataset.id);
-        if (m && confirm(`ลบเครื่องหมาย "${m.text || m.label}" และล้างเวรที่ใช้เครื่องหมายนี้?`)) {
-            App.removeMarker(del.dataset.id);
+        if (!m) return;
+        const use = App.markerUsage(m.id);
+        Dialog.confirm({
+            title: `ลบเครื่องหมาย ${UI.esc(m.text || m.label || '')}`,
+            html: `<p class="pa-what">เครื่องหมายนี้ถูกใช้ในร่าง ${use.draft} ช่อง — จะถูกล้างออก</p>
+                ${use.published ? `<div class="pa-box warn"><b>${UI.ic('alert')} ใช้ในตารางที่เผยแพร่แล้ว ${use.published} ช่อง</b><p>ช่องเหล่านั้นจะไม่แสดงเครื่องหมายนี้ และไม่ถูกนับในสรุปเวร ถ้าแค่ไม่อยากให้สุ่มอีก ให้เอาติ๊ก "สุ่ม" ออกแทน</p></div>` : ''}`,
+            ok: 'ลบเครื่องหมาย',
+            cancel: 'ไม่ลบ',
+            danger: true
+        }).then(sure => {
+            if (!sure) return;
+            Undo.mark('ลบเครื่องหมาย ' + (m.text || m.label || ''));
+            App.removeMarker(m.id);
             UI.render();
-        }
+        });
     });
     UI.el('addMarkerBtn').addEventListener('click', () => {
         const id = App.addMarker();
@@ -493,45 +562,6 @@
         UI.renderScheduleTab();
     });
 
-    // --- Back office marker settings ---
-    const boList = UI.el('boMarkerList');
-    function onBoMarkerEdit(e) {
-        const posChk = e.target.closest('.bomk-pos-chk');
-        if (posChk) {
-            App.toggleBoMarkerPosition(posChk.closest('.bomk-row').dataset.id, posChk.dataset.pos, posChk.checked);
-            UI.renderScheduleTab();
-            ReportUI.render();
-            return;
-        }
-        const inp = e.target.closest('.bomk-inp');
-        if (!inp) return;
-        const row = inp.closest('.bomk-row');
-        const id = row.dataset.id, field = inp.dataset.field;
-        const val = field === 'hours' ? (inp.value === '' ? undefined : Math.max(0, Number(inp.value))) : inp.value;
-        App.updateBoMarker(id, { [field]: val });
-        const chip = row.querySelector('.mk-chip');
-        const m = App.getBoMarker(id);
-        if (chip && m) { chip.style.background = m.color; chip.textContent = m.text || '·'; }
-        if (field === 'color') { inp.style.background = inp.value; UI.renderScheduleTab(); }
-        if (field === 'text') UI.renderScheduleTab();
-        if (field === 'kind' || field === 'hours' || field === 'text') ReportUI.render();
-    }
-    boList.addEventListener('input', onBoMarkerEdit);
-    boList.addEventListener('change', onBoMarkerEdit);
-    boList.addEventListener('click', e => {
-        const del = e.target.closest('.bomk-del');
-        if (!del) return;
-        const m = App.getBoMarker(del.dataset.id);
-        if (m && confirm(`ลบเครื่องหมาย back office "${m.text || m.label || ''}" และล้างช่องที่ใช้เครื่องหมายนี้?`)) {
-            App.removeBoMarker(del.dataset.id);
-            UI.renderBoMarkerSettings();
-            UI.renderScheduleTab();
-        }
-    });
-    UI.el('addBoMarkerBtn').addEventListener('click', () => {
-        const id = App.addBoMarker();
-        UI.renderBoMarkerSettings();
-        const inp = document.querySelector(`#boMarkerList .bomk-row[data-id="${id}"] .bomk-inp[data-field="text"]`);
-        if (inp) inp.focus();
-    });
+    UI.bindRandomRules();
+    UI.restoreTab();   // ท้ายสุด: ต้องผูกปุ่มแท็บเสร็จก่อน
 })();

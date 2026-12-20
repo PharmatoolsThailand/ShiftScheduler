@@ -80,7 +80,7 @@ const Settings = {
         const decoOpts = [['', 'ปกติ'], ['circle', 'วงกลม'], ['box', 'กรอบ'], ['underline', 'ขีดเส้นใต้']];
         const colorOpts = App.PRESET_COLORS.map(c => [c.hex, c.name]);
 
-        UI.el('mkModalTitle').innerHTML = `⚙️ แก้ไขเครื่องหมาย <span class="mk-preview-chip" style="background:${m.color}">${UI.markerInner(m)}</span> ${UI.esc(m.label || m.text || '')}`;
+        UI.el('mkModalTitle').innerHTML = `แก้ไขเครื่องหมาย <span class="mk-preview-chip" style="background:${m.color}">${UI.markerInner(m)}</span> ${UI.esc(m.label || m.text || '')}`;
         UI.el('mkModalBody').innerHTML = `
             <div class="mk-group">
                 <h4>ชื่อและรูปแบบที่แสดงในตารางเวร</h4>
@@ -104,7 +104,7 @@ const Settings = {
         if (!inp) return;
         App.updateMarker(this.editing, { [inp.dataset.field]: inp.value });
         const m = App.getMarker(this.editing);
-        UI.el('mkModalTitle').innerHTML = `⚙️ แก้ไขเครื่องหมาย <span class="mk-preview-chip" style="background:${m.color}">${UI.markerInner(m)}</span> ${UI.esc(m.label || m.text || '')}`;
+        UI.el('mkModalTitle').innerHTML = `แก้ไขเครื่องหมาย <span class="mk-preview-chip" style="background:${m.color}">${UI.markerInner(m)}</span> ${UI.esc(m.label || m.text || '')}`;
         UI.renderScheduleTab();
     },
 

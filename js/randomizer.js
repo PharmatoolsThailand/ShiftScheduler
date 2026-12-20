@@ -2,12 +2,8 @@
 // respecting leave / conflicts / night pairing. Runs many attempts, keeps the best.
 const Randomizer = {
     ATTEMPTS: 400,
-    NIGHT_GAP: 6,       // preferred days between a person's night (ด) shifts (soft — relaxes toward MIN_NIGHT_GAP)
-    MIN_NIGHT_GAP: 5,   // HARD floor: a person's nights must be ≥ this many days apart (ยอมเว้นช่องดีกว่าละเมิด)
-    AFT_GAP: 2,     // minimum days between a person's weekday afternoon shifts (counts afternoons carried over from the weekend too)
+    R: null,   // กติกาของกลุ่มที่กำลังสุ่ม (App.randomRules)
     WEEKEND_PAIR_RATE: 0.5,  // chance a weekend afternoon pairs onto a morning-person (lower = fewer เช้า+บ่าย pairs)
-    MAX_CONSEC: 4,  // max consecutive working days per person (soft — relaxes if forced)
-    MAX_NIGHTS: 2,  // hard cap: nights (ด) per person per month — NEVER exceeded
     WP_NIGHT_BIAS: 2,  // workplace "must attend this dow": treat their night on that dow as +N already-done (spread, not block)
     WP_NIGHT_CAP: 2,   // soft cap: one workplace takes ≤ N nights on a must-attend dow/เดือน, then overflow to others
 
@@ -41,10 +37,42 @@ const Randomizer = {
                 const sp = App.splitForMarker(m.id);
                 if (App.splitFree(sp)) return;                              // แชร์อิสระ = admin จัดเอง ตัวสุ่มข้ามไป
                 if (sp && App.splitPosFor(sp, ymKey, d) !== posId) return;  // แบ่งครึ่งเดือน = สุ่มเฉพาะครึ่งของกลุ่มนี้
+                if (sp && this.fixedInOtherGroup(sp, posId, ymKey, d, m.id)) return;
                 slots.push({ day: d, markerId: m.id });
             });
         }
         return slots;
+    },
+
+    // เวรแชร์ที่อีกกลุ่มถือแน่แล้ว (ปักหมุด/เลือกเอง) ไม่ต้องลงซ้ำ · เซลล์ที่ไม่ปักหมุดไม่นับ
+    // เพราะรอบสุ่มของกลุ่มนั้นจะล้างทิ้ง ถ้าเชื่อตามนั้นวันนั้นจะกลายเป็นไม่มีใครลง
+    fixedInOtherGroup(sp, posId, ymKey, day, markerId) {
+        const other = sp.posFirst === posId ? sp.posSecond : sp.posFirst;
+        return Schedule.staffForPos(other).some(s => App.sharedCell(ymKey, s.id, day) && App.getCellIn(ymKey, s.id, day).includes(markerId));
+    },
+
+    // เวรที่ปิดสุ่มแต่ยังอยู่ในตาราง ไม่ได้มาจากรอบนี้ — บอกที่มา ไม่งั้นดูเหมือนตัวสุ่มไม่ฟังค่าตั้ง
+    keptManual(posIds) {
+        const ym = App.currentKey(), days = Schedule.daysInMonth(App.data.year, App.data.month);
+        const off = App.data.markers.filter(m => (m.noRandom || App.splitFree(App.splitForMarker(m.id)))
+            && posIds.some(p => App.markerInPos(m, p)));
+        const lines = [];
+        off.forEach(m => {
+            const c = { pin: 0, own: 0, other: 0, idle: 0 };
+            App.data.staff.forEach(s => {
+                for (let d = 1; d <= days; d++) {
+                    if (!App.getCellIn(ym, s.id, d).includes(m.id)) continue;
+                    if (App.isLockedCell(ym, s.id, d)) c.pin++;
+                    else if (s.pickOwn) c.own++;
+                    else if (!posIds.includes(s.pos)) c.other++;
+                    else c.idle++;
+                }
+            });
+            const parts = [[c.pin, 'ปักหมุด'], [c.own, 'คนเลือกเอง'], [c.other, 'กลุ่มที่ไม่ได้สุ่มรอบนี้'], [c.idle, 'คนไม่ลงเวร']]
+                .filter(p => p[0]).map(p => `${p[1]} ${p[0]} ช่อง`);
+            if (parts.length) lines.push(`${UI.markerDesc(m)} (${parts.join(', ')})`);
+        });
+        return lines.length ? 'ปิดสุ่มอยู่แต่ยังเหลือในตาราง: ' + lines.join(' · ') : '';
     },
 
     // manual-pinned cells for the pool this month: which days are frozen, which slots are pre-covered, seed values
@@ -65,12 +93,14 @@ const Randomizer = {
     },
 
     run(posId) {
+        this.R = App.randomRules(posId);
         const pool = this.poolStaff(posId);
         if (!pool.length) return { error: 'ไม่มีเจ้าหน้าที่ใน pool (ทุกคนอาจติ๊กเลือกเวรเอง/ลาศึกษา)' };
         const slots = this.buildSlots(posId);
-        if (!slots.length) return { error: 'ยังไม่ได้ตั้งเวรบังคับ — ตั้งใน ⚙️ ตั้งค่าเวร ก่อน' };
+        if (!slots.length) return { error: 'ยังไม่ได้ตั้งเวรบังคับ — ตั้งใน ตั้งค่าเวร ก่อน' };
 
         const ymKey = App.currentKey();
+        this._tail = this.prevTail(pool);
         const pickOwn = Schedule.staffForPos(posId).filter(s => s.pickOwn && !s.inactive);
         const dId = (this.markerByText(posId, 'ด') || {}).id;
         const xId = (this.markerByText(posId, 'x') || {}).id;
@@ -109,6 +139,26 @@ const Randomizer = {
         if (cx !== cy) return cx - cy;                     // หมุนเวรตัวเดียวกันให้กระจายทั้งเดือน (คนได้เวรนี้น้อยสุดก่อน)
         if (total[x.id] !== total[y.id]) return total[x.id] - total[y.id];   // แล้วค่อยเกลี่ยจำนวนเวรรวม (±1 rebalance ทีหลัง)
         return Math.random() - 0.5;
+    },
+
+    // เวรจริงใน 15 วันท้ายเดือนก่อน { sid: { 0:[วันสุดท้าย], -1:[...], ... } } — กฎเว้นระยะต้องมองข้ามรอยต่อเดือน
+    //   เดือนก่อนเผยแพร่แล้ว = ตารางจริงหลังแลก · ยังไม่เผยแพร่ = ร่างที่ admin ดูอยู่
+    prevTail(pool) {
+        const { year, month } = App.data;
+        const py = month === 1 ? year - 1 : year, pm = month === 1 ? 12 : month - 1;
+        const last = Schedule.daysInMonth(py, pm), pk = App.ymKey(py, pm), out = {};
+        pool.forEach(s => {
+            const t = out[s.id] = {}, pub = App.posPublished(s.pos, pk);
+            for (let k = 0; k < 15; k++) {
+                const d = last - k;
+                const ids = pub ? App.liveCellPrevMonth(s.id, py, pm, d) : App.getCellIn(pk, s.id, d);
+                t[0 - k] = ids.filter(id => { const m = App.getMarker(id); return m && m.work; });
+            }
+        });
+        return out;
+    },
+    cellAt(day2, sid, d) {
+        return (d >= 1 ? day2[sid][d] : ((this._tail || {})[sid] || {})[d]) || [];
     },
 
     // "เส้น" ของมาร์กเกอร์ = ข้อความที่ตัดตัวอักษรกะ (ช/บ/ด/x) ออก → ช*↔บ* = "*", (ช)↔(บ) = "()", ช↔บ = ""
@@ -194,25 +244,25 @@ const Randomizer = {
                 if (matchPair && this.lineKey(ex) !== this.lineKey(marker)) return false;   // ควบเส้นเดียวกัน: ช*↔บ* เท่านั้น
                 return true;
             };
-            // space out repeated shifts: nights ≥ NIGHT_GAP, weekday afternoons ≥ AFT_GAP (relax if forced)
+            // space out repeated shifts: nights ≥ ขั้นต่ำ+1, weekday afternoons ≥ aftGap (relax if forced)
             const nightGapOk = (sid, gap) => {
                 for (let k = 1; k < gap; k++) {
-                    if ((day2[sid][slot.day - k] || []).includes(dId)) return false;
+                    if (this.cellAt(day2, sid, slot.day - k).includes(dId)) return false;
                     if ((day2[sid][slot.day + k] || []).includes(dId)) return false;
                 }
                 return true;
             };
             const relax = list => {
                 if (isNight) {
-                    // keep the LARGEST feasible gap: try NIGHT_GAP down to MIN_NIGHT_GAP (< MIN is hard-blocked in canPick)
-                    for (let g = this.NIGHT_GAP; g >= this.MIN_NIGHT_GAP; g--) {
+                    // keep the LARGEST feasible gap: ขั้นต่ำ+1 ก่อน แล้วค่อยขั้นต่ำ (ต่ำกว่านี้ถูกกันใน canPick)
+                    for (let g = this.R.minNightGap + 1; g >= this.R.minNightGap; g--) {
                         const ok = list.filter(s => nightGapOk(s.id, g));
                         if (ok.length) return ok;
                     }
                     return list;
                 }
                 if (!holiday && mf.afternoon) {
-                    const ok = list.filter(s => !lastAft[s.id] || (slot.day - lastAft[s.id]) >= this.AFT_GAP);
+                    const ok = list.filter(s => !lastAft[s.id] || (slot.day - lastAft[s.id]) >= this.R.aftGap);
                     return ok.length ? ok : list;
                 }
                 return list;
@@ -220,14 +270,14 @@ const Randomizer = {
 
             // spread the SAME marker: avoid giving someone the exact same shift (เช่น ช+) they had the day before (relax if forced)
             const markerSpread = list => {
-                if (isNight) return list;   // nights already spaced by NIGHT_GAP
+                if (isNight) return list;   // nights already spaced by relax()
                 const ok = list.filter(s => !(day2[s.id][slot.day - 1] || []).includes(slot.markerId));
                 return ok.length ? ok : list;
             };
-            // rest the day after a night (ด), and keep working days ≤ MAX_CONSEC (relax if forced)
+            // rest the day after a night (ด), and keep working days ≤ maxConsec (relax if forced)
             const soft = list => {
-                const f = list.filter(s => !((day2[s.id][slot.day - 1] || []).includes(dId))
-                    && this.consecRun(day2, s.id, slot.day, days) <= this.MAX_CONSEC);
+                const f = list.filter(s => (!this.R.restAfterNight || !this.cellAt(day2, s.id, slot.day - 1).includes(dId))
+                    && this.consecRun(day2, s.id, slot.day, days) <= this.R.maxConsec);
                 return f.length ? f : list;
             };
 
@@ -267,18 +317,18 @@ const Randomizer = {
                 return 0;
             };
             // 1 วันหยุด/เสาร์-อาทิตย์: เลือก clean ก่อน → ถ้าไม่ได้ค่อย mild (เต็มวัน+smc) → severe เป็นทางสุดท้าย
-            // per-person limits: monthly cap + allowed shift + not day-banned + hard night cap (per-person maxNights, else MAX_NIGHTS)
-            const nightCap = s => (s.maxNights > 0) ? s.maxNights : this.MAX_NIGHTS;
+            // per-person limits: monthly cap + allowed shift + not day-banned + hard night cap (per-person maxNights, else ของกลุ่ม)
+            const nightCap = s => (s.maxNights > 0) ? s.maxNights : this.R.maxNights;
             const canPick = s => (!s.maxShifts || total[s.id] < s.maxShifts)
                 && App.canDoMarker(s, slot.markerId)
                 && !App.markerBannedOn(s, slot.markerId, dow)
                 && (!marker || !marker.maxPerMonth || (count[s.id][slot.markerId] || 0) < marker.maxPerMonth)
                 && (!isNight || (count[s.id][dId] || 0) < nightCap(s))
-                // HARD: ดึกต้องห่างกัน ≥ MIN_NIGHT_GAP วัน · ห้ามเวรเต็มวัน 2 วันของเสาร์-อาทิตย์ (lvl 3) — ยอมเว้นช่องดีกว่าละเมิด
-                && (!isNight || nightGapOk(s.id, this.MIN_NIGHT_GAP))
+                // HARD: ดึกต้องห่างกันตามขั้นต่ำ · ห้ามเวรเต็มวัน 2 วันของเสาร์-อาทิตย์ (lvl 3) ถ้าเปิดกติกาไว้ — ยอมเว้นช่องดีกว่าละเมิด
+                && (!isNight || nightGapOk(s.id, this.R.minNightGap))
                 // HARD: ดึกวันที่ 1 — ห้ามคนที่มีเวร "บ่าย" วันสุดท้ายเดือนก่อน (ยึดตารางที่แลกแล้ว) เพราะ x ก่อนดึกจะทับบ่าย
                 && !(isNight && eve && !eveSame && App.prevMonthHasAfternoon(s.id, eve))
-                && wkLevel(s.id) < 3;
+                && (!this.R.noFullWeekend || wkLevel(s.id) < 3);
             // ช ขีดเส้นใต้: คนที่ได้ไปแล้วใน "ตารางที่เผยแพร่" เดือนก่อน ห้ามได้ซ้ำ — ต้องหมุนไปคนอื่น
             // ยกเว้นเดือนนี้ขึ้นดึกแค่ 1 เวร (กฎคู่กัน: ดึก 1 เวร ต้องได้เช้าขีดเส้นใต้ 1 เวร)
             // ดึกถูกจัดก่อนช่องเช้าทุกช่อง (rank -1) → count[...][dId] ตรงนี้คือยอดดึกจริงของเดือนแล้ว
@@ -290,7 +340,7 @@ const Randomizer = {
             };
             const freeC = rotOk(soft(relax(markerSpread(pool.filter(s => canPick(s) && emptyDay(s) && !onLeave(s))))));
             const dblC = rotOk(soft(markerSpread(pool.filter(s => canPick(s) && canDouble(s) && !onLeave(s)))));
-            const leaveC = rotOk(soft(relax(markerSpread(pool.filter(s => canPick(s) && emptyDay(s) && onLeave(s))))));
+            const leaveC = this.R.pullLeave ? rotOk(soft(relax(markerSpread(pool.filter(s => canPick(s) && emptyDay(s) && onLeave(s)))))) : [];
 
             // holiday afternoon (เสาร์-อาทิตย์ + วันหยุดราชการ) → sometimes PAIR onto a morning-person (frees others for a whole day off)
             const preferPair = holiday && mf.afternoon && !isNight && !noPair && (matchPair || Math.random() < this.WEEKEND_PAIR_RATE);
@@ -346,20 +396,20 @@ const Randomizer = {
             (day2[pick.id][slot.day] = day2[pick.id][slot.day] || []).push(slot.markerId);
             count[pick.id][slot.markerId] = (count[pick.id][slot.markerId] || 0) + 1;
             if (isWorkShift(slot.markerId)) total[pick.id]++;
-            if (wasEmpty && this.consecRun(day2, pick.id, slot.day, days) > this.MAX_CONSEC) consecViol++;
+            if (wasEmpty && this.consecRun(day2, pick.id, slot.day, days) > this.R.maxConsec) consecViol++;
             if (holiday && wasEmpty) wkDays[pick.id]++;
             const wl = wkLevel(pick.id);
-            if (wl === 2) wkRestLast++; else if (wl === 1) wkRestMild++;   // lvl 3 (เต็มวัน 2 วัน) ถูกกันใน canPick แล้ว
+            if (wl >= 2) wkRestLast++; else if (wl === 1) wkRestMild++;   // lvl 3 (เต็มวัน 2 วัน) เกิดได้เฉพาะตอนปิดกติกาห้าม
             if (slot.markerId === uId && uSkip(pick)) rotRepeat++;
             if (isNight) {
-                if (lastNight[pick.id] && slot.day - lastNight[pick.id] < this.NIGHT_GAP) nightViol++;
+                if (lastNight[pick.id] && slot.day - lastNight[pick.id] <= this.R.minNightGap) nightViol++;
                 if (App.staffNoNightOn(pick, Schedule.dayOfWeek(year, month, slot.day))) wpNightViol++;
                 if (dowRestricted) wpNightCnt[pick.workplace || ''] = (wpNightCnt[pick.workplace || ''] || 0) + 1;
                 lastNight[pick.id] = slot.day;
                 if (eveSame) (day2[pick.id][eve.day] = day2[pick.id][eve.day] || []).push(xId || '__eve');
             }
             if (mf.afternoon && !isNight) {
-                if (!holiday && lastAft[pick.id] && slot.day - lastAft[pick.id] < this.AFT_GAP) aftViol++;
+                if (!holiday && lastAft[pick.id] && slot.day - lastAft[pick.id] < this.R.aftGap) aftViol++;
                 lastAft[pick.id] = slot.day;
             }
             if (mode === 'double') { doubles++; if (!holiday || exIsX) wdDoubles++; }   // weekday doubles + เช้า+x are discouraged
@@ -370,8 +420,8 @@ const Randomizer = {
 
     // length of the consecutive worked-day run if `day` is added (looks both directions)
     consecRun(day2, sid, day, maxDay) {
-        const w = dd => (day2[sid][dd] || []).length > 0;
-        let back = 0, dd = day - 1; while (dd >= 1 && w(dd)) { back++; dd--; }
+        const w = dd => this.cellAt(day2, sid, dd).length > 0;
+        let back = 0, dd = day - 1; while (dd >= -14 && w(dd)) { back++; dd--; }
         let fwd = 0; dd = day + 1; while (dd <= maxDay && w(dd)) { fwd++; dd++; }
         return back + 1 + fwd;
     },
@@ -439,11 +489,11 @@ const Randomizer = {
         if (m.maxPerMonth && (count[s.id][markerId] || 0) >= m.maxPerMonth) return false;         // จำกัด/เดือน
         if (App.getLeave(ymKey, s.id).includes(day)) return false;                    // ไม่ดึงคนลา
         if (markerId === dId) {
-            const cap = s.maxNights > 0 ? s.maxNights : this.MAX_NIGHTS;
+            const cap = s.maxNights > 0 ? s.maxNights : this.R.maxNights;
             if ((count[s.id][dId] || 0) >= cap) return false;
             if ((day2[s.id][day - 1] || []).includes(dId) || (day2[s.id][day + 1] || []).includes(dId)) return false;
         }
-        if (this._wkSevereFor(s.id, markerId, day, day2, dId)) return false;          // เสาร์-อาทิตย์เต็มวัน 2 วัน
+        if (this.R.noFullWeekend && this._wkSevereFor(s.id, markerId, day, day2, dId)) return false;          // เสาร์-อาทิตย์เต็มวัน 2 วัน
         if (this.uBlocked(s, markerId, uId, uPrev, count, dId)) return false;         // หมุนเช้าขีดเส้นใต้ข้ามเดือน
         return true;
     },
@@ -459,7 +509,7 @@ const Randomizer = {
         const movable = id => { const mk = App.getMarker(id); return !!(mk && mk.work && id !== dId && !App.isNoAfternoonMarker(mk) && !App.isNoMorningMarker(mk)); };
         const add = (sid, day, mid) => { (day2[sid][day] = day2[sid][day] || []).push(mid); count[sid][mid] = (count[sid][mid] || 0) + 1; total[sid]++; };
         const del = (sid, day, mid) => { const a = day2[sid][day] || []; const i = a.indexOf(mid); if (i >= 0) a.splice(i, 1); if (!a.length) delete day2[sid][day]; count[sid][mid]--; total[sid]--; };
-        const consecOk = (sid, day) => this.consecRun(day2, sid, day, days) <= this.MAX_CONSEC;
+        const consecOk = (sid, day) => this.consecRun(day2, sid, day, days) <= this.R.maxConsec;
         const still = [];
         best.unfilled.forEach(slot => {
             const { day, markerId } = slot;
@@ -525,6 +575,7 @@ const Randomizer = {
             for (let d = 1; d <= days && !moved; d++) {
                 if (Schedule.isHoliday(year, month, d)) continue;             // weekday only
                 if (day2[lo.id][d] && day2[lo.id][d].length) continue;        // lo already works that day
+                if (App.getLeave(App.ymKey(year, month), lo.id).includes(d)) continue;   // ช่องว่างของคนลา ไม่ใช่ช่องที่รับเวรได้
                 const dow = Schedule.dayOfWeek(year, month, d);
                 // pick the most over-loaded donor who has a single movable shift this day that lo can take
                 let donor = null, donorMid = null;
@@ -539,9 +590,9 @@ const Randomizer = {
                     if (!donor || total[s.id] > total[donor.id]) { donor = s; donorMid = mid; }
                 }
                 if (!donor) continue;
-                if ((day2[lo.id][d - 1] || []).includes(dId) || (day2[lo.id][d + 1] || []).includes(dId)) continue;  // keep rest around nights
+                if ((this.R.restAfterNight && this.cellAt(day2, lo.id, d - 1).includes(dId)) || (day2[lo.id][d + 1] || []).includes(dId)) continue;  // keep rest around nights
                 day2[lo.id][d] = [donorMid];
-                if (this.consecRun(day2, lo.id, d, days) > this.MAX_CONSEC) { delete day2[lo.id][d]; continue; }
+                if (this.consecRun(day2, lo.id, d, days) > this.R.maxConsec) { delete day2[lo.id][d]; continue; }
                 delete day2[donor.id][d];
                 count[donor.id][donorMid]--; count[lo.id][donorMid] = (count[lo.id][donorMid] || 0) + 1;
                 total[donor.id]--; total[lo.id]++;
@@ -565,17 +616,20 @@ const Randomizer = {
         });
         App.clearCrossMonthX(pool.map(s => s.id));   // remove last month's leftover x paired with a day-1 night
 
-        best.assign.forEach(a => {
+        const xMk = App.getMarker(xId);
+        App.batch(() => best.assign.forEach(a => {
             const arr = App.getCellIn(ymKey, a.staffId, a.day);
             if (!arr.includes(a.markerId) && arr.length < 2) arr.push(a.markerId);
             App.setCellIn(ymKey, a.staffId, a.day, arr);
             if (a.isNight && xId && a.eve) {                 // place the night's x on the eve day (may be prev month)
                 const key = App.ymKey(a.eve.year, a.eve.month);
                 const earr = App.getCellIn(key, a.staffId, a.eve.day);
-                if (!earr.includes(xId) && earr.length < 2) earr.push(xId);
+                // ร่างเดือนก่อนอาจต่างจากตารางที่แลกแล้ว: มีบ่ายอยู่ในร่างก็ห้ามวาง x ทับ (ระบบเองถือว่าคู่นี้ชนกัน)
+                const cat = Schedule.dayCategory(a.eve.year, a.eve.month, a.eve.day);
+                const clash = earr.some(id => App.pairConflict(App.getMarker(id), xMk, cat));
+                if (!clash && !earr.includes(xId) && earr.length < 2) earr.push(xId);
                 App.setCellIn(key, a.staffId, a.eve.day, earr);
             }
-        });
-        App.save();
+        }));
     }
 };
