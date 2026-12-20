@@ -21,6 +21,13 @@ const Dialog = {
             const ok = box.querySelector('[data-ask="ok"]');
             if (ok) ok.click();
         });
+        // กล่องที่ต้องพิมพ์คำยืนยัน — ปุ่มลงมือเปิดเมื่อพิมพ์ตรงคำเท่านั้น (กันกดผิดจากการกดรัว)
+        box.addEventListener('input', e => {
+            const inp = e.target.closest('[data-confirm-word]');
+            if (!inp) return;
+            const ok = box.querySelector('[data-ask="ok"]');
+            if (ok) ok.disabled = inp.value.trim() !== inp.dataset.confirmWord;
+        });
         document.addEventListener('keydown', e => { if (e.key === 'Escape') this.close(null); });
         return box;
     },
@@ -32,7 +39,7 @@ const Dialog = {
         box.innerHTML = `<div class="sw-card pa-card${wide ? ' pa-wide' : ''}" role="dialog" aria-modal="true">
             <div class="sw-head"><span>${title}</span><button class="sw-x" type="button" title="ปิด">×</button></div>
             <div class="sw-body">${html}</div>
-            <div class="sw-foot">${buttons.map(b => `<button class="${b.cls}" data-ask="${b.value}" type="button">${b.label}</button>`).join('')}</div>
+            <div class="sw-foot">${buttons.map(b => `<button class="${b.cls}" data-ask="${b.value}" type="button"${b.disabled ? ' disabled' : ''}>${b.label}</button>`).join('')}</div>
         </div>`;
         box.hidden = false;
         const first = box.querySelector('input') || box.querySelector('[data-ask="cancel"]') || box.querySelector('[data-ask]');
@@ -61,6 +68,20 @@ const Dialog = {
             ]
         });
         return !!r && r.value === 'ok';
+    },
+    // ยืนยันด้วยการพิมพ์คำ — สำหรับงานที่กดผิดแล้วกู้ไม่ได้ (เผยแพร่ทับตารางที่เผยแพร่ไปแล้ว)
+    async confirmType({ title, html, ok, cancel, word, danger }) {
+        const w = word || 'ยืนยัน';
+        const r = await this.ask({
+            title,
+            html: `${html}<label class="pa-field pa-type">พิมพ์ <b>${UI.esc(w)}</b> เพื่อยืนยันว่าตั้งใจทับจริง
+                <input type="text" data-confirm-word="${UI.esc(w)}" autocomplete="off" placeholder="${UI.esc(w)}"></label>`,
+            buttons: [
+                { label: cancel || 'ยกเลิก', value: 'cancel', cls: 'btn-secondary' },
+                { label: ok, value: 'ok', cls: danger ? 'btn-danger' : 'btn-primary', disabled: true }
+            ]
+        });
+        return !!r && r.value === 'ok' && (r.inputs || []).some(v => String(v).trim() === w);
     },
     async notice(title, text) {
         await this.ask({ title, html: `<p class="pa-what">${text}</p>`, buttons: [{ label: 'รับทราบ', value: 'ok', cls: 'btn-primary' }] });

@@ -186,7 +186,7 @@ const AdminBar = {
             : swaps.length ? `เผยแพร่และล้างการแลก ${swaps.length} คน`
             : (isPub ? 'เผยแพร่ซ้ำ' : 'เผยแพร่');
 
-        const sure = await Dialog.confirm({
+        const args = {
             title: `เผยแพร่ ${UI.esc(pos.name)} · ${UI.monthTitle()}`,
             html: `<p class="pa-what">จากร่าง ${App.activeDraftNum(posId)} · เจ้าหน้าที่ ${Schedule.staffForPos(posId).length} คนจะเห็นตารางนี้และแลกเวรได้</p>
                 ${isPub ? `<p class="pa-what">ทับตารางที่เผยแพร่ไว้เมื่อ ${UI.esc(UI.fmtTime(at))}</p>` : ''}
@@ -195,7 +195,9 @@ const AdminBar = {
             ok: okLabel,
             cancel: 'กลับไปแก้',
             danger: risky
-        });
+        };
+        // ทับของที่เผยแพร่ไปแล้ว = เจ้าหน้าที่เห็นตารางเปลี่ยนทันทีและการแลกถูกล้าง — ต้องพิมพ์ยืนยัน ไม่ใช่กดปุ่มเดียว
+        const sure = isPub ? await Dialog.confirmType(args) : await Dialog.confirm(args);
         if (sure) Auth._releasePositions([posId]);
     },
 

@@ -1527,6 +1527,8 @@ body:not(.printing-paper) .ppr-lb:hover { background: #fffbeb; box-shadow: 0 0 0
 
 .pa-field { display: block; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .pa-field input { display: block; width: 100%; margin-top: 3px; font-weight: 400; }
+.pa-type { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); color: var(--danger); }
+.pa-type b { color: var(--danger); }
 .pa-card { width: 480px; }
 .pa-card.pa-wide { width: 940px; }
 .pa-card .sw-foot { flex-wrap: wrap; }
