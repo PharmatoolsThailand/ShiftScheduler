@@ -118,6 +118,7 @@ const UI = {
 
     renderScheduleTab() {
         this.syncAppBarHeight();
+        this.rotClear();   // วาดใหม่ทั้งแท็บ = คิดคนที่ซ้ำเดือนก่อนใหม่ (เปลี่ยนเดือน/ร่าง/สุ่มใหม่)
         if (typeof AdminBar !== 'undefined') AdminBar.schedule();
         // หัวลอยจอแคบ — สร้างใหม่หลังตารางถูกวาด (หน้าสรุปเวรไม่ได้โหลดไฟล์นี้ และไม่มีตารางเวร)
         if (typeof FloatHead !== 'undefined') setTimeout(() => { this.syncPosHeadHeight(); FloatHead.build(); }, 0);

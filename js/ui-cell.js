@@ -155,6 +155,7 @@ Object.assign(UI, {
     refreshDayColumn(posId, day) {
         const table = this.el('scheduleContainer').querySelector(`table[data-pos="${posId}"]`);
         if (!table) return;
+        this.refreshRotWarn(table, posId);   // คิดใหม่ก่อนวาดช่อง — cellInner ใช้ผลชุดเดียวกัน
         table.querySelectorAll(`td.cell[data-day="${day}"]`).forEach(td => {
             td.innerHTML = this.cellInner(td.dataset.staff, day);
             td.classList.toggle('pinned', App.isAdmin() && App.isLockedCell(App.currentKey(), td.dataset.staff, day));
@@ -163,6 +164,21 @@ Object.assign(UI, {
         if (cov) cov.textContent = Schedule.dayShiftsPos(posId, day) || '';
         this.setReqCell(table, posId, day);
         this.fitCells(table);
+    },
+
+    // ⚠ หน้าชื่อ = เตือนระดับคน (ไม่ผูกวัน) → อัปเดตทุกแถวของกลุ่มนี้ ไม่ใช่เฉพาะคอลัมน์ที่เพิ่งแก้
+    refreshRotWarn(table, posId) {
+        this.rotClear();   // แก้ช่องแล้วคนที่เข้าเกณฑ์อาจเปลี่ยน (ดึกเหลือ 1 / ไม่มี cU แล้ว) — ต้องคิดใหม่เสมอ
+        const rot = this.rotInfo(posId);
+        table.querySelectorAll('tr[data-staff]').forEach(tr => {
+            const on = !!(rot && rot.set.has(tr.dataset.staff));
+            const cell = tr.querySelector('.staff-col');
+            const cur = cell && cell.querySelector('.staff-warn');
+            if (!cell || on === !!cur) return;
+            if (on) cell.querySelector('.staff-name').insertAdjacentHTML('afterend',
+                `<span class="staff-warn" title="${this.esc(this.ROT_TIP)}">${this.ic('alert')}</span>`);
+            else cur.remove();
+        });
     },
 
     // update one staff's total, then repaint the whole day column

@@ -355,6 +355,9 @@ input.mk-inp[type="checkbox"] { width: auto; transform: scale(1.2); cursor: poin
 .schedule-table thead th.staff-col { background: var(--primary); z-index: 6; }
 .staff-name { display: block; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .staff-role { display: block; font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ⚠ ระดับคน (ไม่ผูกวัน) — เกาะมุมขวาบนของช่องชื่อ ไม่เบียดชื่อให้สั้นลง */
+.staff-warn { position: absolute; top: 2px; right: 2px; color: var(--danger); cursor: help; }
+.staff-warn .ic { display: block; width: 14px; height: 14px; }
 
 /* staff on study leave / no shifts — grey the whole row */
 .schedule-table tr.staff-off td { background: #eceff3; color: #9aa4b2; }
@@ -383,6 +386,8 @@ input.mk-inp[type="checkbox"] { width: auto; transform: scale(1.2); cursor: poin
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
 .mk-chip.dup { box-shadow: 0 0 0 1.6px var(--danger); cursor: help; }
+/* เช้าขีดเส้นใต้ซ้ำเดือนก่อน = คำเตือน (ไม่ใช่ผิดกติกาแข็ง) → วงประ แยกจากเวรซ้ำที่เป็นวงทึบ */
+.mk-chip.rot { outline: 1.6px dashed var(--danger); outline-offset: 1px; cursor: help; }
 /* marker decorations */
 .deco-circle, .deco-box {
     display: inline-flex; align-items: center; justify-content: center;
@@ -1370,6 +1375,8 @@ body:not(.printing-paper) .ppr-lb:hover { background: #fffbeb; box-shadow: 0 0 0
     @page { size: A4 landscape; margin: 7mm; }
     html, body { width: 100%; background: #fff; font-size: 11px; }
     .no-print { display: none !important; }
+    .staff-warn { display: none !important; }        /* เครื่องหมายเตือนเป็นของคนจัดตาราง ไม่ต้องลงกระดาษ */
+    .mk-chip.rot { outline: none; }
     /* only the schedule panel prints — specific selector beats .no-print on the other panels */
     .tab-panel[data-panel="schedule"] { display: block !important; }
     .main-container { max-width: none; width: 100%; padding: 0; margin: 0; }
@@ -1510,6 +1517,7 @@ body:not(.printing-paper) .ppr-lb:hover { background: #fffbeb; box-shadow: 0 0 0
 .prob-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
 .prob-item { justify-content: space-between; gap: 4px; padding: 4px 8px; font-size: 13px; white-space: nowrap; }
 .prob-empty { padding: 10px; font-size: 13px; color: var(--text-muted); }
+.prob-note { font-size: 11.5px; font-weight: 600; color: var(--danger); }
 
 .group-jump { display: flex; align-items: center; gap: 6px; margin-left: auto; min-width: 0; overflow-x: auto; }
 .gj-btn {

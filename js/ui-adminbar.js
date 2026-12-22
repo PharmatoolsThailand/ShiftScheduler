@@ -77,6 +77,25 @@ const AdminBar = {
         }
         return { list, checked, missN, dupN, total: missN + dupN };
     },
+    // ---- เช้าขีดเส้นใต้ซ้ำ 2 เดือนติด ----
+    // กติกา: เวรนี้ต้องหมุน ห้ามได้ติดกัน 2 เดือน · ตัวสุ่มกันให้แล้ว (uPrev) แต่บางเดือนเลี่ยงไม่ได้จริง ๆ จึงต้องเตือนให้แอดมินเห็น
+    // ยกเว้นคนที่ได้ ด เดือนละ 1 — กติกาคู่กันบังคับให้คนกลุ่มนี้ได้เช้าขีดเส้นใต้ทุกเดือนอยู่แล้ว เตือนไปก็แก้ไม่ได้
+    rotRepeats(posId) {
+        const uId = Randomizer.underlineMorningId(posId);
+        if (!uId) return [];
+        const dId = (Randomizer.markerByText(posId, 'ด') || {}).id;
+        const ym = App.currentKey(), days = Schedule.daysInMonth(App.data.year, App.data.month);
+        return Schedule.staffForPos(posId).filter(s => {
+            if (s.inactive) return false;
+            let u = 0, n = 0;
+            for (let d = 1; d <= days; d++) {
+                const c = App.getCellIn(ym, s.id, d);
+                if (c.includes(uId)) u++;
+                if (dId && c.includes(dId)) n++;
+            }
+            return u > 0 && n >= 2 && App.hadMarkerLastPublished(s.id, uId);
+        });
+    },
     staffedPositions() {
         return App.data.positions.filter(p => Schedule.staffForPos(p.id).length);
     },
@@ -94,8 +113,8 @@ const AdminBar = {
     renderProblems() {
         const wrap = UI.el('problemWrap'), jump = UI.el('groupJump');
         if (!wrap || !jump) return;
-        const groups = this.staffedPositions().map(p => ({ pos: p, r: this.scan(p.id) }));
-        const total = groups.reduce((n, g) => n + g.r.total, 0);
+        const groups = this.staffedPositions().map(p => ({ pos: p, r: this.scan(p.id), rep: this.rotRepeats(p.id) }));
+        const total = groups.reduce((n, g) => n + g.r.total + g.rep.length, 0);
         const anyChecked = groups.some(g => g.r.checked);
 
         wrap.hidden = !anyChecked;   // ยังไม่ได้ตั้งเวรบังคับเลย = ไม่มีอะไรให้ตรวจ ห้ามขึ้นว่าครบ
@@ -105,15 +124,19 @@ const AdminBar = {
             ? `${UI.ic('alert')} ปัญหา ${total} จุด`
             : `${UI.ic('check')} เวรครบ`;
         UI.el('problemPop').innerHTML = total
-            ? groups.filter(g => g.r.total).map(g => `
-                <div class="prob-group">${UI.esc(g.pos.name)} <span>ขาด ${g.r.missN} · ซ้ำ ${g.r.dupN}</span></div>
+            ? groups.filter(g => g.r.total || g.rep.length).map(g => `
+                <div class="prob-group">${UI.esc(g.pos.name)} <span>${[g.r.total ? `ขาด ${g.r.missN} · ซ้ำ ${g.r.dupN}` : '', g.rep.length ? `ขีดเส้นใต้ซ้ำ ${g.rep.length}` : ''].filter(Boolean).join(' · ')}</span></div>
                 <div class="prob-list">${g.r.list.map(p => `<button class="menu-item prob-item" data-pos="${g.pos.id}" data-day="${p.day}" type="button">
                     <span>${this.dayLabel(p.day)}</span><span>${this.problemChips(p)}</span>
-                </button>`).join('')}</div>`).join('')
+                </button>`).join('')}${g.rep.map(s => `<button class="menu-item prob-item" data-pos="${g.pos.id}" type="button"
+                    title="เดือนก่อนก็ได้เช้าขีดเส้นใต้ — ย้ายให้คนอื่นแทน"><span>${UI.esc(s.name || '(ไม่มีชื่อ)')}</span><span class="prob-note">ขีดเส้นใต้ซ้ำเดือนก่อน</span></button>`).join('')}</div>`).join('')
             : '<div class="prob-empty">เวรบังคับครบทุกวัน และไม่มีเวรซ้ำ</div>';
 
-        const html = groups.map(g => `<button class="gj-btn${g.r.total ? ' bad' : ''}" data-pos="${g.pos.id}" type="button"
-            title="ไปที่ตาราง ${UI.esc(g.pos.name)}">${UI.esc(g.pos.name)}<span class="gj-badge">${g.r.total ? g.r.total : (g.r.checked ? '✓' : '')}</span></button>`).join('');
+        const html = groups.map(g => {
+            const n = g.r.total + g.rep.length;
+            return `<button class="gj-btn${n ? ' bad' : ''}" data-pos="${g.pos.id}" type="button"
+            title="ไปที่ตาราง ${UI.esc(g.pos.name)}">${UI.esc(g.pos.name)}<span class="gj-badge">${n ? n : (g.r.checked ? '✓' : '')}</span></button>`;
+        }).join('');
         if (jump.dataset.html !== html) { jump.innerHTML = html; jump.dataset.html = html; }
     },
 
@@ -172,6 +195,8 @@ const AdminBar = {
         const parts = [];
         if (r.missN) parts.push(`<div class="pa-box bad"><b>${UI.ic('alert')} เวรบังคับขาด ${r.missN} ช่อง</b><div class="pa-days">${rows(missDays)}</div></div>`);
         if (r.dupN) parts.push(`<div class="pa-box warn"><b>${UI.ic('alert')} เวรซ้ำ ${r.dupN} จุด</b><div class="pa-days">${rows(dupDays)}</div></div>`);
+        const rep = this.rotRepeats(posId);
+        if (rep.length) parts.push(`<div class="pa-box warn"><b>${UI.ic('alert')} เช้าขีดเส้นใต้ซ้ำ 2 เดือนติด ${rep.length} คน</b><p>${rep.map(s => UI.esc(s.name)).join(' · ')} — เดือนก่อนก็ได้เวรนี้ (ทุกคนมีดึก 2 เวรเดือนนี้ จึงย้ายให้คนอื่นได้)</p></div>`);
         if (swaps.length) parts.push(`<div class="pa-box bad"><b>${UI.ic('alert')} การแลกเวรของ ${swaps.length} คนจะถูกล้าง</b><p>${swaps.map(s => UI.esc(s.name)).join(' · ')}</p></div>`);
         const partners = this.sharedSwapPartners(posId);
         if (partners.length) parts.push(`<div class="pa-box warn"><b>${UI.ic('alert')} เวรแชร์อาจซ้ำหลังเผยแพร่</b><p>${partners.map(s => UI.esc(s.name)).join(' · ')} อยู่กลุ่มอื่นและเคยแลกเวรแชร์ — การแลกฝั่งนั้นไม่ถูกล้าง ให้ตรวจแถวเช็คเวรหลังเผยแพร่</p></div>`);

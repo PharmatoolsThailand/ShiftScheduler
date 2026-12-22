@@ -106,15 +106,28 @@ Object.assign(App, {
         this.data.published = Object.values(this.data.publishedPos).some(m => m && Object.keys(m).length > 0);
     },
 
-    // did this staff hold this marker in LAST month's published schedule? (for month-to-month rotation)
+    // did this staff hold this marker LAST month? (for month-to-month rotation)
+    // เผยแพร่แล้ว → อ่านต้นฉบับที่เผยแพร่ (แช่แข็ง ไม่สนการแลก — ตั้งใจ)
+    // ยังไม่เผยแพร่ → อ่านร่างที่ admin ดูอยู่ของเดือนก่อน · จัดล่วงหน้า 2 เดือนพร้อมกัน (ก.พ.+มี.ค.) โดยยังไม่เผยแพร่เดือนแรก
+    // ถ้าไม่ดูร่าง การหมุนจะมองไม่เห็นว่าใครเพิ่งได้ไป แล้วสุ่มคนเดิมซ้ำ 2 เดือนติด
     hadMarkerLastPublished(staffId, markerId) {
-        const ps = this.data.publishedSchedules;
-        const days = ps && ps[this.prevKey()] && ps[this.prevKey()][staffId];
-        if (!days) return false;
-        return Object.keys(days).some(d => {
+        const pk = this.prevKey();
+        const has = days => !!days && Object.keys(days).some(d => {
             const v = days[d];
             return (Array.isArray(v) ? v : [v]).includes(markerId);
         });
+        const pub = ((this.data.publishedSchedules || {})[pk] || {})[staffId];
+        if (pub) return has(pub);
+        const s = this.data.staff.find(x => x.id === staffId);
+        if (!s || this.posPublished(s.pos, pk)) return false;   // เผยแพร่แล้วแต่ไม่มีแถวของคนนี้ = เดือนนั้นเขาไม่มีเวรจริง ๆ
+        return this.draftHasMarker(pk, staffId, markerId);
+    },
+    // ร่างของเดือนนั้นมีเครื่องหมายนี้ไหม — ผ่าน getCellIn จึงได้ทั้งร่างที่เลือกอยู่และเวรที่ pin ไว้ (เก็บคนละ store)
+    draftHasMarker(ymKey, staffId, markerId) {
+        const [y, m] = ymKey.split('::')[0].split('-').map(Number);
+        const days = Schedule.daysInMonth(y, m);
+        for (let d = 1; d <= days; d++) if (this.getCellIn(ymKey, staffId, d).includes(markerId)) return true;
+        return false;
     },
 
     // LIVE (แลกแล้ว) cell ของวันในเดือนก่อน: การแลก (swapOverlay) ทับตารางที่เผยแพร่ (publishedSchedules) — คนไม่แลกก็เท่าตารางเผยแพร่

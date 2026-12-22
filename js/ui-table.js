@@ -106,12 +106,14 @@ Object.assign(UI, {
                 cells += this.cellHtml(s.id, d, year, month);
             }
             const sm = Schedule.staffSummary(s.id);
+            const rot = this.rotInfo(s.pos);
+            const warn = (rot && rot.set.has(s.id)) ? `<span class="staff-warn" title="${this.esc(this.ROT_TIP)}">${this.ic('alert')}</span>` : '';
             const role = s.role ? `<span class="staff-role">${this.esc(s.role)}</span>` : '';
             const mine = App.isStaff() && s.id === App.session.staffId;
             const rowCls = [s.inactive ? 'staff-off' : '', mine ? 'row-mine' : '', (App.isStaff() && !mine) ? 'row-locked' : '']
                 .filter(Boolean).join(' ');
             return `<tr data-staff="${s.id}"${rowCls ? ` class="${rowCls}"` : ''}>
-                <td class="staff-col"><span class="staff-name" title="${this.esc(s.name)}">${this.esc(s.name)}</span>${role}</td>
+                <td class="staff-col"><span class="staff-name" title="${this.esc(s.name)}">${this.esc(s.name)}</span>${warn}${role}</td>
                 ${cells}
                 <td class="sum-col total-col"><b>${sm._work || ''}</b></td>
             </tr>`;
@@ -143,18 +145,36 @@ Object.assign(UI, {
         return ids.slice().sort((a, b) => key(a) - key(b));
     },
 
+    // คนที่ได้ ช-ขีดเส้นใต้ ซ้ำจากเดือนก่อน — ต้องสแกนทั้งเดือนรายคน จึงคิดครั้งเดียวต่อการวาด 1 รอบ
+    // (หน้าสรุปเวรไม่ได้โหลด randomizer/adminbar · โหมดดูต้นฉบับไม่ใช่ร่างที่กำลังแก้ → ไม่ต้องเตือน)
+    _rotMemo: null,
+    rotClear() { this._rotMemo = null; },
+    rotInfo(posId) {
+        if (!posId || !App.isAdmin() || App.viewPublished) return null;
+        if (typeof AdminBar === 'undefined' || typeof Randomizer === 'undefined') return null;
+        const memo = this._rotMemo || (this._rotMemo = {});
+        const key = posId + '|' + App.currentKey();
+        if (!memo[key]) memo[key] = { set: new Set(this.rotNames(posId)), u: Randomizer.underlineMorningId(posId) };
+        return memo[key];
+    },
+    rotNames(posId) { return AdminBar.rotRepeats(posId).map(s => s.id); },
+    ROT_TIP: 'เดือนก่อนก็ได้ ช ขีดเส้นใต้ — กติกาคือห้ามได้ติดกัน 2 เดือน ควรย้ายให้คนอื่น',
+
     cellInner(staffId, day) {
         const ids = App.getCell(staffId, day);
         if (!ids.length) return '';
         const staff = App.data.staff.find(s => s.id === staffId);
         const dupBy = {};
         if (staff) Schedule.dupDetail(staff.pos, day).forEach(d => { dupBy[d.m.id] = d; });
+        const rot = this.rotInfo(staff ? staff.pos : null);
+        const isRot = !!(rot && rot.u && rot.set.has(staffId));
         const cat = Schedule.dayCategory(App.data.year, App.data.month, day);
         const chips = this.sortMarkIds(ids, cat).map(id => {
             const m = App.getMarker(id);
             if (!m) return '';
-            const d = dupBy[id];
-            return `<span class="mk-chip${d ? ' dup' : ''}" style="background:${m.color}"${d ? ` title="${this.esc(this.dupTitle(d))}"` : ''}>${this.markerInner(m)}</span>`;
+            const d = dupBy[id], r = !d && isRot && id === rot.u;
+            const tip = d ? this.dupTitle(d) : (r ? this.ROT_TIP : '');
+            return `<span class="mk-chip${d ? ' dup' : ''}${r ? ' rot' : ''}" style="background:${m.color}"${tip ? ` title="${this.esc(tip)}"` : ''}>${this.markerInner(m)}</span>`;
         }).join('');
         return `<span class="cell-fit">${chips}</span>`;   // wrap เสมอ: ไม่พอดีช่อง → พับ 2 แถว · พอดี → แถวเดียว
     },
